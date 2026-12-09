@@ -1433,6 +1433,10 @@ class AIInterviewPlatformTests(unittest.TestCase):
         self.assertIn("isLoadingNext", interview_js)
         self.assertIn("fetchJsonWithTimeout", interview_js)
         self.assertIn("Preparing Feedback...", interview_js)
+        self.assertIn("createRecognitionInstance", interview_js)
+        self.assertIn("onaudiostart", interview_js)
+        self.assertIn("onspeechstart", interview_js)
+        self.assertIn("noVoiceTimer", interview_js)
         self.assertIn("pageshow", main_js)
 
         # 2. Verify meaningful partial/acronym answers never get wiped to 0%

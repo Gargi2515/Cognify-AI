@@ -20,6 +20,14 @@ document.addEventListener("DOMContentLoaded", () => {
         isCompleted: false,
         resultUrl: "",
         isListening: false,
+        isStartingMic: false,
+        manualStopRequested: false,
+        hasAudioStarted: false,
+        hasSpeechStarted: false,
+        gotTranscriptResult: false,
+        lastRecognitionError: "",
+        micStartTimer: null,
+        noVoiceTimer: null,
         recognition: null,
         fixedVoice: null,
         fixedVoiceId: null,
@@ -376,8 +384,9 @@ document.addEventListener("DOMContentLoaded", () => {
     async function speakQuestion(text) {
         if (!text) return;
 
-        if (state.isListening && state.recognition) {
-            state.recognition.stop();
+        if (state.isListening || state.isStartingMic) {
+            stopActiveRecognition(true);
+            state.isListening = false;
         }
 
         stopTTS();
@@ -452,32 +461,88 @@ document.addEventListener("DOMContentLoaded", () => {
     // Speech-to-Text (Web Speech API Only)
     // -----------------------------------------------------------------------
 
-    if (!SpeechRecognitionClass) {
-        startSpeakingBtn.disabled = true;
-        stopSpeakingBtn.disabled = true;
-        retryAnswerBtn.disabled = true;
-        submitAnswerBtn.disabled = true;
-        setMicUI("idle", "Speech recognition unsupported in this browser");
-        showAlert(
-            "Web Speech API is not supported in this browser. Voice interviews require a compatible browser with an active internet connection (Google Chrome or Microsoft Edge recommended).",
-            "error"
-        );
-    } else {
-        const recognition = new SpeechRecognitionClass();
-        recognition.continuous = true;
-        recognition.interimResults = true;
-        recognition.lang = "en-IN";
-        state.recognition = recognition;
+    function clearMicTimers() {
+        if (state.micStartTimer !== null) {
+            window.clearTimeout(state.micStartTimer);
+            state.micStartTimer = null;
+        }
+        if (state.noVoiceTimer !== null) {
+            window.clearTimeout(state.noVoiceTimer);
+            state.noVoiceTimer = null;
+        }
+    }
 
-        recognition.onstart = () => {
+    function stopActiveRecognition(abortNow = false) {
+        clearMicTimers();
+        state.isStartingMic = false;
+        const activeRec = state.recognition;
+        if (!activeRec) return;
+        state.manualStopRequested = true;
+        try {
+            if (abortNow && typeof activeRec.abort === "function") {
+                activeRec.abort();
+            } else {
+                activeRec.stop();
+            }
+        } catch (_) {
+            // Ignore stop/abort errors if recognizer already stopped
+        }
+    }
+
+    function createRecognitionInstance() {
+        const rec = new SpeechRecognitionClass();
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.maxAlternatives = 1;
+        rec.lang = FIXED_VOICE_LANG;
+
+        rec.onstart = () => {
+            if (state.recognition !== rec) return;
+            state.isStartingMic = false;
             state.isListening = true;
+            state.manualStopRequested = false;
+            state.hasAudioStarted = false;
+            state.hasSpeechStarted = false;
+            state.gotTranscriptResult = false;
+            state.lastRecognitionError = "";
             showAlert("");
             interimBox.hidden = false;
             interimText.textContent = "Listening...";
             setMicUI("listening", "Microphone recording... Speak clearly");
+
+            clearMicTimers();
+            state.noVoiceTimer = window.setTimeout(() => {
+                if (state.recognition !== rec || !state.isListening || state.gotTranscriptResult) return;
+                const detail = !state.hasAudioStarted
+                    ? "Browser microphone audio stream did not start yet. Check Chrome site microphone permissions and close any conflicting apps."
+                    : "Microphone is open, but no voice was detected yet. Check Chrome's address-bar mic selector (choose your active Microphone Array, not an offline Bluetooth headset) and speak closer to your mic.";
+                showAlert(detail, "warn");
+            }, 6000);
         };
 
-        recognition.onresult = (event) => {
+        rec.onaudiostart = () => {
+            if (state.recognition !== rec) return;
+            state.hasAudioStarted = true;
+            if (state.isListening && !state.hasSpeechStarted) {
+                setMicUI("listening", "Microphone active — speak your answer");
+            }
+        };
+
+        rec.onspeechstart = () => {
+            if (state.recognition !== rec) return;
+            state.hasSpeechStarted = true;
+            setMicUI("listening", "Hearing your voice... Speak clearly");
+        };
+
+        rec.onresult = (event) => {
+            if (state.recognition !== rec) return;
+            state.gotTranscriptResult = true;
+            if (state.noVoiceTimer !== null) {
+                window.clearTimeout(state.noVoiceTimer);
+                state.noVoiceTimer = null;
+            }
+            showAlert("");
+
             let finalChunk = "";
             let interimChunk = "";
 
@@ -500,8 +565,17 @@ document.addEventListener("DOMContentLoaded", () => {
             interimText.textContent = interimChunk.trim() || "Listening...";
         };
 
-        recognition.onerror = (event) => {
+        rec.onnomatch = () => {
+            if (state.recognition !== rec) return;
+            showAlert("Speech was unclear and could not be matched. Please speak clearly closer to your microphone.", "warn");
+        };
+
+        rec.onerror = (event) => {
+            if (state.recognition !== rec) return;
+            clearMicTimers();
+            state.isStartingMic = false;
             state.isListening = false;
+            state.lastRecognitionError = event.error || "unknown";
             interimBox.hidden = true;
 
             switch (event.error) {
@@ -516,7 +590,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 case "no-speech":
                     setMicUI("idle", "No speech detected");
                     showAlert(
-                        "No speech was detected. Please check your microphone, click 'Start Speaking', and speak clearly.",
+                        "No speech was detected. Please check your microphone input device in Chrome and click 'Start Speaking' to speak clearly.",
                         "warn"
                     );
                     break;
@@ -546,10 +620,20 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         };
 
-        recognition.onend = () => {
+        rec.onend = () => {
+            if (state.recognition !== rec) return;
+            clearMicTimers();
+            state.isStartingMic = false;
             state.isListening = false;
             interimBox.hidden = true;
-            if (!state.submittedCurrent && micStatusText.textContent.includes("recording")) {
+
+            if (!state.submittedCurrent && !state.manualStopRequested && !state.gotTranscriptResult && !state.lastRecognitionError) {
+                setMicUI("idle", "No voice captured — click Start Speaking to retry");
+                showAlert(
+                    "Speech recognition stopped before capturing any voice. Check Chrome's address-bar mic selector or restart Chrome if the browser speech service stalled.",
+                    "warn"
+                );
+            } else if (!state.submittedCurrent && (micStatusText.textContent.includes("recording") || micStatusText.textContent.includes("Hearing") || micStatusText.textContent.includes("Microphone active"))) {
                 setMicUI("idle", "Recording stopped — review your transcript and submit");
             } else {
                 startSpeakingBtn.disabled = state.submittedCurrent;
@@ -557,20 +641,52 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         };
 
+        return rec;
+    }
+
+    if (!SpeechRecognitionClass) {
+        startSpeakingBtn.disabled = true;
+        stopSpeakingBtn.disabled = true;
+        retryAnswerBtn.disabled = true;
+        submitAnswerBtn.disabled = true;
+        setMicUI("idle", "Speech recognition unsupported in this browser");
+        showAlert(
+            "Web Speech API is not supported in this browser. Voice interviews require a compatible browser with an active internet connection (Google Chrome or Microsoft Edge recommended).",
+            "error"
+        );
+    } else {
+        state.recognition = createRecognitionInstance();
+
         startSpeakingBtn.addEventListener("click", () => {
-            if (state.submittedCurrent) return;
+            if (state.submittedCurrent || state.isListening || state.isStartingMic) return;
+            state.isStartingMic = true;
+            state.manualStopRequested = false;
             stopTTS();
-            try {
-                recognition.lang = FIXED_VOICE_LANG;
-                recognition.start();
-            } catch (err) {
-                showAlert("Microphone is already active or resetting. Please wait a moment and try again.", "warn");
-            }
+            clearMicTimers();
+            setMicUI("idle", "Starting microphone...");
+
+            // Small delay lets TTS audio release before starting a fresh SpeechRecognition session
+            state.micStartTimer = window.setTimeout(() => {
+                state.micStartTimer = null;
+                if (state.submittedCurrent) {
+                    state.isStartingMic = false;
+                    return;
+                }
+                const freshRec = createRecognitionInstance();
+                state.recognition = freshRec;
+                try {
+                    freshRec.start();
+                } catch (err) {
+                    state.isStartingMic = false;
+                    setMicUI("idle", "Microphone reset — click Start Speaking");
+                    showAlert("Microphone was resetting. Please click 'Start Speaking' again.", "warn");
+                }
+            }, 120);
         });
 
         stopSpeakingBtn.addEventListener("click", () => {
-            if (state.isListening) {
-                recognition.stop();
+            if (state.isListening || state.isStartingMic) {
+                stopActiveRecognition(false);
             }
         });
     }
@@ -582,9 +698,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     retryAnswerBtn.addEventListener("click", () => {
         if (state.submittedCurrent || !state.recognition) return;
-        if (state.isListening) {
-            state.recognition.stop();
-        }
+        stopActiveRecognition(true);
+        state.isListening = false;
         state.transcript = "";
         interimText.textContent = "";
         interimBox.hidden = true;
@@ -664,7 +779,7 @@ document.addEventListener("DOMContentLoaded", () => {
     submitAnswerBtn.addEventListener("click", async () => {
         if (state.submittedCurrent || state.isSubmitting) return;
 
-        if (state.isListening) {
+        if (state.isListening || state.isStartingMic) {
             const liveInterim = (interimText.textContent || "").trim();
             if (liveInterim && liveInterim !== "Listening...") {
                 state.transcript = state.transcript
@@ -672,13 +787,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     : liveInterim;
                 renderTranscript();
             }
-            if (state.recognition) {
-                try {
-                    state.recognition.stop();
-                } catch (_) {
-                    // Ignore recognition stop errors on unload/submit
-                }
-            }
+            stopActiveRecognition(false);
             state.isListening = false;
             interimText.textContent = "";
             interimBox.hidden = true;
@@ -841,8 +950,8 @@ document.addEventListener("DOMContentLoaded", () => {
         stopTTS();
         audioBlobCache.forEach((url) => URL.revokeObjectURL(url));
         audioBlobCache.clear();
-        if (state.isListening && state.recognition) {
-            state.recognition.stop();
+        if (state.isListening || state.isStartingMic) {
+            stopActiveRecognition(true);
         }
     });
 });
