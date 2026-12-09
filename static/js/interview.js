@@ -24,6 +24,8 @@ document.addEventListener("DOMContentLoaded", () => {
         fixedVoice: null,
         fixedVoiceId: null,
         submittedCurrent: false,
+        isSubmitting: false,
+        isLoadingNext: false,
         transcript: "",
     };
 
@@ -65,6 +67,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const positivePointsList = document.getElementById("positivePointsList");
     const improvementsList = document.getElementById("improvementsList");
     const evalSuggestionEl = document.getElementById("evalSuggestion");
+    const sampleAnswerBox = document.getElementById("sampleAnswerBox");
+    const evalSampleAnswerEl = document.getElementById("evalSampleAnswer");
     const nextQuestionBtn = document.getElementById("nextQuestionBtn");
 
     // -----------------------------------------------------------------------
@@ -616,6 +620,11 @@ document.addEventListener("DOMContentLoaded", () => {
         renderList(positivePointsList, ev.positive_points);
         renderList(improvementsList, ev.improvements);
         evalSuggestionEl.textContent = ev.suggestion;
+        if (sampleAnswerBox && evalSampleAnswerEl) {
+            const sampleText = (ev.sample_answer || "").trim();
+            evalSampleAnswerEl.textContent = sampleText;
+            sampleAnswerBox.hidden = !sampleText;
+        }
 
         state.isCompleted = Boolean(data.is_completed);
         state.resultUrl = data.result_url || "/result";
@@ -629,11 +638,50 @@ document.addEventListener("DOMContentLoaded", () => {
         feedbackPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
-    submitAnswerBtn.addEventListener("click", async () => {
-        if (state.submittedCurrent) return;
+    async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 28000) {
+        const controller = new AbortController();
+        const timerId = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            const response = await fetch(url, {
+                ...options,
+                signal: controller.signal,
+            });
+            const rawText = await response.text();
+            let payload = {};
+            if (rawText) {
+                try {
+                    payload = JSON.parse(rawText);
+                } catch (_) {
+                    payload = {};
+                }
+            }
+            return { response, payload };
+        } finally {
+            clearTimeout(timerId);
+        }
+    }
 
-        if (state.isListening && state.recognition) {
-            state.recognition.stop();
+    submitAnswerBtn.addEventListener("click", async () => {
+        if (state.submittedCurrent || state.isSubmitting) return;
+
+        if (state.isListening) {
+            const liveInterim = (interimText.textContent || "").trim();
+            if (liveInterim && liveInterim !== "Listening...") {
+                state.transcript = state.transcript
+                    ? `${state.transcript} ${liveInterim}`
+                    : liveInterim;
+                renderTranscript();
+            }
+            if (state.recognition) {
+                try {
+                    state.recognition.stop();
+                } catch (_) {
+                    // Ignore recognition stop errors on unload/submit
+                }
+            }
+            state.isListening = false;
+            interimText.textContent = "";
+            interimBox.hidden = true;
         }
         stopTTS();
 
@@ -646,69 +694,97 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
+        state.isSubmitting = true;
         showAlert("");
         submitAnswerBtn.disabled = true;
-        submitAnswerBtn.textContent = "Evaluating Answer...";
+        submitAnswerBtn.textContent = "Preparing Feedback...";
+        startSpeakingBtn.disabled = true;
+        stopSpeakingBtn.disabled = true;
+        retryAnswerBtn.disabled = true;
+        setMicUI("idle", "Preparing feedback...");
 
         try {
-            const response = await fetch(state.answerUrl, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-Token": state.csrfToken,
-                    "X-Requested-With": "XMLHttpRequest",
+            const { response, payload } = await fetchJsonWithTimeout(
+                state.answerUrl,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRF-Token": state.csrfToken,
+                        "X-Requested-With": "XMLHttpRequest",
+                    },
+                    body: JSON.stringify({
+                        session_id: state.sessionId,
+                        question_id: state.questionId,
+                        answer_text: answerText,
+                    }),
                 },
-                body: JSON.stringify({
-                    session_id: state.sessionId,
-                    question_id: state.questionId,
-                    answer_text: answerText,
-                }),
-            });
+                28000
+            );
 
-            const payload = await response.json();
-            if (!response.ok) {
-                showAlert(payload.error || "Could not submit your answer. Please try again.", "error");
+            if (!response.ok || !payload.evaluation) {
+                showAlert(
+                    payload.error || "Could not evaluate your answer. Please click Submit to retry.",
+                    "error"
+                );
                 submitAnswerBtn.disabled = false;
                 submitAnswerBtn.textContent = "Submit Answer for Evaluation";
+                startSpeakingBtn.disabled = !state.recognition;
+                retryAnswerBtn.disabled = !state.recognition;
+                setMicUI("idle", "Evaluation failed — ready to retry");
                 return;
             }
 
             state.submittedCurrent = true;
-            startSpeakingBtn.disabled = true;
-            stopSpeakingBtn.disabled = true;
-            retryAnswerBtn.disabled = true;
             submitAnswerBtn.textContent = "Answer Evaluated";
+            setMicUI("idle", "Feedback ready");
             showEvaluation(payload);
         } catch (err) {
-            showAlert("Network error while submitting your answer. Please verify the server is running and try again.", "error");
+            const isTimeout = err && err.name === "AbortError";
+            showAlert(
+                isTimeout
+                    ? "Feedback preparation timed out. Please click Submit Answer for Evaluation to retry."
+                    : "Network error while submitting your answer. Please verify the server is running and click Submit to retry.",
+                "error"
+            );
             submitAnswerBtn.disabled = false;
             submitAnswerBtn.textContent = "Submit Answer for Evaluation";
+            startSpeakingBtn.disabled = !state.recognition;
+            retryAnswerBtn.disabled = !state.recognition;
+            setMicUI("idle", isTimeout ? "Timed out — ready to retry" : "Connection error — ready to retry");
+        } finally {
+            state.isSubmitting = false;
         }
     });
 
     nextQuestionBtn.addEventListener("click", async () => {
+        if (state.isLoadingNext) return;
         if (state.isCompleted) {
             window.location.href = state.resultUrl;
             return;
         }
 
+        state.isLoadingNext = true;
         nextQuestionBtn.disabled = true;
         nextQuestionBtn.textContent = "Loading Next Question...";
 
         try {
             const url = `${state.questionUrl}?session_id=${encodeURIComponent(state.sessionId)}&format=json`;
-            const response = await fetch(url, {
-                headers: {
-                    "Accept": "application/json",
-                    "X-Requested-With": "XMLHttpRequest",
+            const { response, payload: data } = await fetchJsonWithTimeout(
+                url,
+                {
+                    headers: {
+                        "Accept": "application/json",
+                        "X-Requested-With": "XMLHttpRequest",
+                    },
                 },
-            });
-            const data = await response.json();
+                22000
+            );
 
             if (!response.ok) {
-                showAlert(data.error || "Unable to load the next question.", "error");
+                showAlert(data.error || "Unable to load the next question. Please retry.", "error");
                 nextQuestionBtn.disabled = false;
-                nextQuestionBtn.textContent = "Next Question →";
+                nextQuestionBtn.textContent = state.isCompleted ? "View Complete Results →" : "Next Question →";
                 return;
             }
 
@@ -721,9 +797,12 @@ document.addEventListener("DOMContentLoaded", () => {
             state.questionNumber = data.question_number;
             state.totalQuestions = data.total_questions;
             state.submittedCurrent = false;
+            state.isSubmitting = false;
             state.transcript = "";
 
-            questionBadge.textContent = `Question ${data.question_number}`;
+            questionBadge.textContent = data.question.is_followup
+                ? `Question ${data.question_number} • Follow-Up`
+                : `Question ${data.question_number}`;
             questionTextEl.textContent = data.question.text;
             updateProgressUI(data.question_number, data.total_questions, data.question_number - 1);
 
@@ -734,6 +813,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             feedbackPanel.hidden = true;
             nextQuestionBtn.disabled = false;
+            nextQuestionBtn.textContent = "Next Question →";
             retryAnswerBtn.disabled = !state.recognition;
             submitAnswerBtn.disabled = !state.recognition;
             submitAnswerBtn.textContent = "Submit Answer for Evaluation";
@@ -743,9 +823,17 @@ document.addEventListener("DOMContentLoaded", () => {
             window.scrollTo({ top: 0, behavior: "smooth" });
             speakQuestion(data.question.text);
         } catch (err) {
-            showAlert("Could not fetch the next question. Please check your connection and retry.", "error");
+            const isTimeout = err && err.name === "AbortError";
+            showAlert(
+                isTimeout
+                    ? "Loading the next question timed out. Please click Next Question to retry."
+                    : "Could not fetch the next question. Please check your connection and retry.",
+                "error"
+            );
             nextQuestionBtn.disabled = false;
-            nextQuestionBtn.textContent = "Next Question →";
+            nextQuestionBtn.textContent = state.isCompleted ? "View Complete Results →" : "Next Question →";
+        } finally {
+            state.isLoadingNext = false;
         }
     });
 

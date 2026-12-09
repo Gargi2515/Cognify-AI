@@ -1,6 +1,7 @@
 """Role-based technical interview question bank with concepts and evaluation metadata."""
 
 import random
+import re
 from typing import Any, Optional
 
 CAREER_STATUSES: list[dict[str, str]] = [
@@ -1813,6 +1814,799 @@ QUESTION_BANK: list[dict[str, Any]] = [
         ],
         "Combine 1:1 pairing and thoughtful reviews that teach underlying principles with scalable levers like RFCs, automated CI checks, shared runbooks, and a blameless learning culture.",
     ),
+    # =========================================================================
+    # EXPANDED ROLE COVERAGE (60 unique questions across 10 active roles)
+    # =========================================================================
+    # --- Python Developer (+6) ---
+    _q(
+        "py_beg_5",
+        "Python Developer",
+        "Beginner",
+        "What is a set in Python, and how is it different from a list when checking if an item exists?",
+        ["set", "list", "unique", "hash", "membership", "o(1)"],
+        [
+            ("Unique unordered items", ["unique", "duplicate", "unordered"]),
+            ("Fast hash lookup O(1)", ["hash", "fast", "o(1)", "lookup", "membership"]),
+            ("Contrast with list linear scan", ["list", "o(n)", "scan", "index", "ordered"]),
+        ],
+        "Explain that a Python set stores unique elements using hashing for fast O(1) membership checks, unlike a list which scans items one by one.",
+    ),
+    _q(
+        "py_beg_6",
+        "Python Developer",
+        "Beginner",
+        "How does exception handling with try, except, and finally work in Python? Why is catching broad bare exceptions risky?",
+        ["exception", "try", "except", "finally", "error handling", "traceback"],
+        [
+            ("Try and except error catching", ["try", "except", "catch", "error", "exception"]),
+            ("Finally cleanup execution", ["finally", "cleanup", "always", "close"]),
+            ("Specific vs broad except risks", ["specific", "bare", "hide", "bug", "mask"]),
+        ],
+        "Describe wrapping risky code in try, handling expected errors in except, running cleanup in finally, and catching specific exceptions so real bugs are not hidden.",
+    ),
+    _q(
+        "py_int_5",
+        "Python Developer",
+        "Intermediate",
+        "Why do Python modules use the if __name__ equals '__main__' check, and how do packages organize larger projects?",
+        ["module", "package", "__name__", "__main__", "import", "reusable"],
+        [
+            ("Direct run vs import behavior", ["__name__", "__main__", "direct", "import", "execute"]),
+            ("Packages and module organization", ["package", "module", "folder", "organize", "structure"]),
+            ("Preventing unintended side effects", ["side effect", "test", "reuse", "entry point"]),
+        ],
+        "Explain that __name__ equals '__main__' only when a file is run directly, preventing setup or test code from running automatically when imported as a module.",
+    ),
+    _q(
+        "py_int_6",
+        "Python Developer",
+        "Intermediate",
+        "In Python, how does a closure remember variables from an outer function, and when would you write a lambda function?",
+        ["closure", "lambda", "scope", "enclosing", "anonymous", "callback"],
+        [
+            ("Closure retaining enclosing state", ["closure", "outer", "enclosing", "remember", "state"]),
+            ("Lambda inline single-expression function", ["lambda", "anonymous", "short", "inline", "expression"]),
+            ("Practical callback or sorting use", ["sort", "key", "callback", "map", "filter"]),
+        ],
+        "Cover how a nested function keeps access to its enclosing function's variables after it returns, while lambda defines short one-expression functions for callbacks or sorting.",
+    ),
+    _q(
+        "py_adv_5",
+        "Python Developer",
+        "Advanced",
+        "What are WSGI and ASGI in Python web frameworks? Why is ASGI needed for WebSockets or async Flask and FastAPI apps?",
+        ["wsgi", "asgi", "async", "websocket", "server", "concurrency"],
+        [
+            ("WSGI synchronous request model", ["wsgi", "synchronous", "sync", "request", "blocking"]),
+            ("ASGI asynchronous event support", ["asgi", "asynchronous", "async", "concurrent", "fast"]),
+            ("Long-lived connections like WebSockets", ["websocket", "streaming", "long-lived", "sse"]),
+        ],
+        "Contrast WSGI's synchronous request-response design with ASGI's asynchronous interface that supports concurrent I/O, streaming, and WebSockets.",
+    ),
+    _q(
+        "py_adv_6",
+        "Python Developer",
+        "Advanced",
+        "How can dataclasses and type hints improve Python backend code quality? What are the limits of Python type hints at runtime?",
+        ["dataclass", "type hint", "mypy", "runtime", "boilerplate", "validation"],
+        [
+            ("Dataclasses reduce boilerplate", ["dataclass", "boilerplate", "init", "repr", "clean"]),
+            ("Static type checking tools", ["type hint", "mypy", "static", "ide", "readability"]),
+            ("No automatic runtime enforcement", ["runtime", "enforce", "ignored", "pydantic", "validation"]),
+        ],
+        "Explain that dataclasses cut boilerplate and type hints catch bugs statically in IDEs or mypy, though Python ignores type hints at runtime unless a tool like Pydantic validates them.",
+    ),
+    # --- Java Developer (+6) ---
+    _q(
+        "java_beg_5",
+        "Java Developer",
+        "Beginner",
+        "In Java, what is the difference between String, StringBuilder, and StringBuffer when building text inside a loop?",
+        ["string", "stringbuilder", "stringbuffer", "immutable", "mutable", "thread-safe"],
+        [
+            ("String immutability overhead", ["immutable", "new object", "memory", "loop"]),
+            ("StringBuilder fast mutable buffer", ["stringbuilder", "mutable", "fast", "single thread"]),
+            ("StringBuffer synchronization difference", ["stringbuffer", "synchronized", "thread-safe"]),
+        ],
+        "Explain that concatenating String in a loop allocates many objects, while StringBuilder mutates a single buffer quickly and StringBuffer adds thread synchronization.",
+    ),
+    _q(
+        "java_beg_6",
+        "Java Developer",
+        "Beginner",
+        "What do the static and final keywords mean in Java when used on variables, methods, or classes?",
+        ["static", "final", "class", "constant", "override", "inherit"],
+        [
+            ("Static belongs to the class", ["static", "class-level", "shared", "object", "instance"]),
+            ("Final prevents reassignment or override", ["final", "constant", "reassign", "override"]),
+            ("Final class stops inheritance", ["inherit", "extend", "subclass", "cannot extend"]),
+        ],
+        "Clarify that static ties members to the class rather than instances, whereas final prevents changing variable references, overriding methods, or extending classes.",
+    ),
+    _q(
+        "java_int_5",
+        "Java Developer",
+        "Intermediate",
+        "How does Optional help prevent NullPointerException in Java, and when should you avoid returning null?",
+        ["optional", "nullpointerexception", "null", "orelse", "api", "safe"],
+        [
+            ("Explicit absence with Optional", ["optional", "missing", "absent", "explicit", "null"]),
+            ("Safe unwrapping methods", ["orelse", "orelseget", "ispresent", "map", "throw"]),
+            ("Avoiding overuse in fields", ["return type", "field", "parameter", "boilerplate"]),
+        ],
+        "Explain that Optional clearly signals a return value may be absent and guides callers with orElse methods instead of causing unexpected NullPointerExceptions.",
+    ),
+    _q(
+        "java_int_6",
+        "Java Developer",
+        "Intermediate",
+        "In Java, how do Comparable and Comparator differ when you need to sort custom objects in different ways?",
+        ["comparable", "comparator", "sort", "compareto", "compare", "natural order"],
+        [
+            ("Comparable defines natural order", ["comparable", "compareto", "natural order", "inside"]),
+            ("Comparator defines external sort rules", ["comparator", "compare", "external", "multiple"]),
+            ("Sorting by different fields", ["field", "age", "name", "flexible", "lambda"]),
+        ],
+        "State that Comparable defines one natural order inside the class via compareTo, whereas Comparator creates multiple external sorting strategies without modifying the class.",
+    ),
+    _q(
+        "java_adv_5",
+        "Java Developer",
+        "Advanced",
+        "In Java concurrency, how does ExecutorService manage thread pools better than manually creating new Thread objects?",
+        ["executorservice", "thread pool", "concurrency", "runnable", "callable", "shutdown"],
+        [
+            ("Thread reuse and bounded pools", ["pool", "reuse", "overhead", "limit", "bounded"]),
+            ("Task queues and Future results", ["queue", "future", "callable", "submit"]),
+            ("Clean resource shutdown", ["shutdown", "memory leak", "oom", "reject"]),
+        ],
+        "Explain that ExecutorService reuses worker threads, bounds concurrency with task queues to prevent out-of-memory crashes, and returns Futures while supporting orderly shutdown.",
+    ),
+    _q(
+        "java_adv_6",
+        "Java Developer",
+        "Advanced",
+        "What is the Java ClassLoader system, and how can connection pooling prevent database bottlenecks in Spring Boot apps?",
+        ["classloader", "connection pool", "hikaricp", "jvm", "latency", "spring boot"],
+        [
+            ("ClassLoader dynamic bytecode loading", ["classloader", "bootstrap", "load", "bytecode"]),
+            ("Connection pool reusing DB sockets", ["connection pool", "hikaricp", "reuse", "handshake"]),
+            ("Tuning max pool size", ["max", "timeout", "bottleneck", "exhaustion"]),
+        ],
+        "Describe how ClassLoaders load classes dynamically into the JVM, and how pools like HikariCP reuse costly database connections with bounded limits to avoid thread stalls.",
+    ),
+    # --- Web Developer (+6) ---
+    _q(
+        "web_beg_5",
+        "Web Developer",
+        "Beginner",
+        "How do CSS media queries and mobile-first styling help build responsive websites that work on phones and desktops?",
+        ["responsive", "media query", "mobile-first", "breakpoint", "viewport", "css"],
+        [
+            ("Media queries adapt layouts", ["media query", "breakpoint", "width", "screen size"]),
+            ("Mobile-first base styling", ["mobile-first", "min-width", "small screen", "progressive"]),
+            ("Viewport meta tag and relative units", ["viewport", "rem", "percent", "flex"]),
+        ],
+        "Explain starting styles for small mobile screens first and adding min-width media queries with relative units and the viewport meta tag for larger viewports.",
+    ),
+    _q(
+        "web_beg_6",
+        "Web Developer",
+        "Beginner",
+        "What is event bubbling in JavaScript, and how does event delegation help handle clicks on many list items?",
+        ["event bubbling", "delegation", "dom", "listener", "target", "propagation"],
+        [
+            ("Event propagation upward", ["bubble", "bubbling", "parent", "propagation", "ancestor"]),
+            ("Single listener on parent container", ["delegation", "single", "parent", "memory"]),
+            ("Dynamic elements and stopPropagation", ["target", "dynamic", "stoppropagation"]),
+        ],
+        "Explain that click events bubble up from child to parent elements, so attaching one listener to a parent container uses less memory and works for dynamically added items.",
+    ),
+    _q(
+        "web_int_5",
+        "Web Developer",
+        "Intermediate",
+        "How does cookie-based session authentication compare with JWT tokens for logging users into a web application?",
+        ["session", "cookie", "jwt", "authentication", "stateless", "httponly"],
+        [
+            ("Stateful server session IDs", ["session", "stateful", "server", "revoke", "httponly"]),
+            ("Stateless signed JWT tokens", ["jwt", "stateless", "signature", "payload", "scale"]),
+            ("Security trade-offs and storage", ["csrf", "xss", "expiration", "refresh"]),
+        ],
+        "Contrast server-stored session cookies that are easy to revoke immediately with self-contained JWT tokens that simplify stateless scaling across services.",
+    ),
+    _q(
+        "web_int_6",
+        "Web Developer",
+        "Intermediate",
+        "What is the difference between client-side rendering and server-side rendering? How do both affect SEO and initial load speed?",
+        ["csr", "ssr", "rendering", "seo", "html", "hydration"],
+        [
+            ("SSR renders HTML on server", ["server-side", "ssr", "html", "first paint", "seo"]),
+            ("CSR builds UI in browser", ["client-side", "csr", "javascript", "bundle", "spa"]),
+            ("SEO crawlers and hydration cost", ["crawler", "hydration", "latency", "hybrid"]),
+        ],
+        "Explain that SSR sends ready HTML for faster first content and reliable SEO, while CSR renders via JavaScript in the browser for rich interactivity.",
+    ),
+    _q(
+        "web_adv_5",
+        "Web Developer",
+        "Advanced",
+        "When should a web application use WebSockets instead of regular HTTP polling or Server-Sent Events?",
+        ["websocket", "polling", "sse", "real-time", "bidirectional", "http"],
+        [
+            ("Full-duplex two-way communication", ["bidirectional", "two-way", "full-duplex", "websocket"]),
+            ("Comparison with SSE and polling", ["sse", "one-way", "polling", "overhead", "latency"]),
+            ("Practical chat or live dashboard cases", ["chat", "collaborative", "live", "game"]),
+        ],
+        "Compare two-way low-latency WebSockets for chat or multiplayer features with one-way Server-Sent Events for live notifications and simple polling.",
+    ),
+    _q(
+        "web_adv_6",
+        "Web Developer",
+        "Advanced",
+        "How do Content Security Policy headers and browser caching headers improve both web security and repeat-visit speed?",
+        ["csp", "cache-control", "security", "xss", "etag", "headers"],
+        [
+            ("CSP restricts script and asset sources", ["csp", "content security policy", "script", "xss"]),
+            ("Cache-Control and ETag reuse", ["cache-control", "etag", "304", "immutable", "browser cache"]),
+            ("Balancing freshness with static hashing", ["hash", "stale", "invalidate", "cdn"]),
+        ],
+        "Explain how CSP blocks unauthorized scripts to mitigate XSS and how Cache-Control with ETag and filename hashing lets browsers reuse static assets safely.",
+    ),
+    # --- Data Analyst (+6) ---
+    _q(
+        "da_beg_5",
+        "Data Analyst",
+        "Beginner",
+        "In SQL, what is the difference between GROUP BY and ORDER BY, and how do aggregate functions work with them?",
+        ["sql", "group by", "order by", "aggregate", "count", "sum"],
+        [
+            ("GROUP BY summarizes rows into buckets", ["group by", "bucket", "category", "summarize"]),
+            ("Aggregate functions compute per group", ["count", "sum", "avg", "min", "max"]),
+            ("ORDER BY sorts final output", ["order by", "sort", "asc", "desc", "end"]),
+        ],
+        "Explain that GROUP BY collapses rows with shared values so aggregates like COUNT or SUM can run per group, while ORDER BY sorts the result rows.",
+    ),
+    _q(
+        "da_beg_6",
+        "Data Analyst",
+        "Beginner",
+        "Why do NULL values behave differently from zero or an empty string in SQL, and how does COALESCE help handle them?",
+        ["null", "coalesce", "sql", "zero", "missing", "is null"],
+        [
+            ("NULL represents unknown or missing", ["unknown", "missing", "zero", "empty"]),
+            ("IS NULL instead of equals sign", ["is null", "equals", "comparison", "ignore"]),
+            ("COALESCE replaces NULL with defaults", ["coalesce", "default", "fallback", "clean"]),
+        ],
+        "Clarify that NULL means unknown rather than zero, requires IS NULL for filtering, and can be safely substituted with a default value using COALESCE.",
+    ),
+    _q(
+        "da_int_5",
+        "Data Analyst",
+        "Intermediate",
+        "How do you detect outliers in a dataset using IQR or z-scores, and when should you keep them instead of deleting them?",
+        ["outlier", "iqr", "z-score", "quartile", "anomaly", "distribution"],
+        [
+            ("Statistical detection with IQR or z-score", ["iqr", "quartile", "z-score", "standard deviation"]),
+            ("Distinguishing errors from real signals", ["data error", "typo", "fraud", "whale", "valid"]),
+            ("Handling options like capping or median", ["keep", "cap", "winsorize", "median", "separate"]),
+        ],
+        "Explain finding outliers via IQR fences or z-scores, verifying whether they are entry bugs or high-value real events, and reporting or transforming thoughtfully rather than deleting blindly.",
+    ),
+    _q(
+        "da_int_6",
+        "Data Analyst",
+        "Intermediate",
+        "What is the difference between a SQL subquery and a Common Table Expression, or CTE? When is each clearer to read?",
+        ["cte", "subquery", "with", "sql", "readability", "reuse"],
+        [
+            ("CTE named step with WITH clause", ["cte", "with", "named", "step", "readable"]),
+            ("Nested inline subquery structure", ["subquery", "nested", "inline", "inner"]),
+            ("Reusability and multi-step pipelines", ["reuse", "step by step", "debug", "maintain"]),
+        ],
+        "Explain that CTEs break multi-step SQL queries into named readable stages via WITH, whereas short inline subqueries suffice for simple single-use filters.",
+    ),
+    _q(
+        "da_adv_5",
+        "Data Analyst",
+        "Advanced",
+        "What is the difference between ETL and ELT pipelines in modern analytics warehouses? Why do cloud warehouses favor ELT?",
+        ["etl", "elt", "data warehouse", "transform", "pipeline", "staging"],
+        [
+            ("Order of transform vs load", ["etl", "elt", "before", "after", "load", "transform"]),
+            ("Raw data preservation in cloud storage", ["raw", "warehouse", "preserve", "reprocess"]),
+            ("Compute scaling and dbt workflows", ["compute", "scale", "sql", "dbt", "snowflake"]),
+        ],
+        "Contrast transforming data before loading in traditional ETL with loading raw data into a scalable warehouse first and transforming via SQL in ELT.",
+    ),
+    _q(
+        "da_adv_6",
+        "Data Analyst",
+        "Advanced",
+        "What is Simpson's Paradox in data analysis, and how can aggregating segments lead stakeholders to the wrong decision?",
+        ["simpson", "paradox", "segmentation", "confounding", "aggregation", "bias"],
+        [
+            ("Trend reversing across combined vs split data", ["reverse", "trend", "combined", "aggregate", "subgroup"]),
+            ("Imbalanced subgroup weights", ["weight", "sample size", "mix", "confound"]),
+            ("Checking segmented cohorts before deciding", ["segment", "cohort", "slice", "stakeholder"]),
+        ],
+        "Explain that a trend present inside every subgroup can reverse when combined due to unequal group sizes, so analysts must inspect key segments before concluding.",
+    ),
+    # --- Software Developer (+6) ---
+    _q(
+        "se_beg_5",
+        "Software Developer",
+        "Beginner",
+        "What is the difference between recursion and iteration, and what causes a stack overflow error?",
+        ["recursion", "iteration", "base case", "call stack", "stack overflow", "loop"],
+        [
+            ("Self-calling function vs loop", ["recursion", "calls itself", "iteration", "loop"]),
+            ("Base case stops recursion", ["base case", "stop", "termination"]),
+            ("Call stack depth and overflow risk", ["call stack", "memory", "stack overflow"]),
+        ],
+        "Contrast iteration using loops with recursion where a function calls itself until a base case, warning that missing base cases or huge depth cause stack overflow.",
+    ),
+    _q(
+        "se_beg_6",
+        "Software Developer",
+        "Beginner",
+        "How does a hash table work internally, and how are collisions handled when two keys map to the same bucket?",
+        ["hash table", "collision", "hash function", "chaining", "o(1)", "bucket"],
+        [
+            ("Hash function maps key to bucket", ["hash function", "bucket", "index", "array"]),
+            ("Collision handling strategies", ["collision", "chaining", "linked list", "open addressing", "probing"]),
+            ("Average O(1) vs worst-case O(n)", ["o(1)", "o(n)", "load factor", "resize"]),
+        ],
+        "Explain mapping keys through a hash function into array buckets for O(1) average lookup and resolving collisions via separate chaining or open addressing.",
+    ),
+    _q(
+        "se_int_5",
+        "Software Developer",
+        "Intermediate",
+        "What are common software design patterns like Singleton, Factory, and Observer, and when should you avoid overusing patterns?",
+        ["design pattern", "factory", "observer", "singleton", "coupling", "maintainability"],
+        [
+            ("Factory creates objects flexibly", ["factory", "create", "decouple", "interface"]),
+            ("Observer notifies subscribers on events", ["observer", "subscribe", "notify", "event"]),
+            ("Singleton caveats and over-engineering", ["singleton", "global state", "test", "over-engineer", "simple"]),
+        ],
+        "Explain Factory and Observer concisely with real examples, note Singleton's testing drawbacks, and emphasize keeping solutions simple unless complexity warrants a pattern.",
+    ),
+    _q(
+        "se_int_6",
+        "Software Developer",
+        "Intermediate",
+        "Why do backend services use message queues like RabbitMQ or Kafka instead of handling everything synchronously?",
+        ["message queue", "kafka", "rabbitmq", "async", "decouple", "retry"],
+        [
+            ("Async offloading of heavy work", ["async", "slow", "background", "latency", "user"]),
+            ("Service decoupling and load buffering", ["decouple", "buffer", "spike", "backpressure"]),
+            ("Retries and dead-letter handling", ["retry", "dead letter", "durable", "consumer"]),
+        ],
+        "Discuss absorbing traffic spikes, decoupling producers from consumers, keeping API responses fast, and retrying failed tasks safely using queues.",
+    ),
+    _q(
+        "se_adv_5",
+        "Software Developer",
+        "Advanced",
+        "What does idempotency mean in distributed APIs, and how would you prevent charging a customer twice if a payment request retries?",
+        ["idempotency", "retry", "payment", "idempotency key", "distributed", "atomic"],
+        [
+            ("Same outcome on repeated calls", ["idempotent", "repeated", "same result", "duplicate"]),
+            ("Idempotency keys stored atomically", ["idempotency key", "unique", "database", "lock", "transaction"]),
+            ("Returning cached first response", ["cached", "original response", "safe retry"]),
+        ],
+        "Define idempotency and explain storing client-generated idempotency keys in an atomic database transaction so retried payment calls return the original outcome.",
+    ),
+    _q(
+        "se_adv_6",
+        "Software Developer",
+        "Advanced",
+        "How would you design a distributed cache or notification system so spikes in traffic do not overload the primary database?",
+        ["distributed cache", "cache stampede", "ttl", "thundering herd", "database", "scale"],
+        [
+            ("Read caching and write strategy", ["read-through", "cache-aside", "ttl", "redis"]),
+            ("Preventing cache stampede on expiry", ["stampede", "thundering herd", "jitter", "lock", "coalesce"]),
+            ("Backpressure and circuit breakers", ["circuit breaker", "queue", "degrade", "protect"]),
+        ],
+        "Cover cache-aside with TTL jitter, request coalescing or locks to stop cache stampedes, and queues or circuit breakers to protect database capacity.",
+    ),
+    # --- Data Scientist (+6) ---
+    _q(
+        "ds_beg_5",
+        "Data Scientist",
+        "Beginner",
+        "Why do we scale features using standardization or normalization before training models like k-NN, SVM, or logistic regression?",
+        ["feature scaling", "standardization", "normalization", "gradient", "distance", "regression"],
+        [
+            ("Distance-based algorithm sensitivity", ["distance", "euclidean", "knn", "svm", "magnitude"]),
+            ("Faster gradient descent convergence", ["gradient descent", "converge", "speed"]),
+            ("StandardScaler vs MinMaxScaler", ["standard", "z-score", "min-max", "0 to 1", "fit on train"]),
+        ],
+        "Explain that distance- and gradient-based models get skewed by large-scale features, and remember to fit the scaler only on training data to avoid leakage.",
+    ),
+    _q(
+        "ds_beg_6",
+        "Data Scientist",
+        "Beginner",
+        "What is gradient descent in machine learning, and what happens if the learning rate is set too high or too low?",
+        ["gradient descent", "learning rate", "loss", "step size", "converge", "overshoot"],
+        [
+            ("Iterative loss minimization via slope", ["gradient", "slope", "minimize", "loss", "weight"]),
+            ("High learning rate overshoots", ["too high", "overshoot", "diverge", "unstable"]),
+            ("Low learning rate converges slowly", ["too low", "slow", "local", "epochs"]),
+        ],
+        "Explain stepping opposite the gradient to minimize loss, where too large a learning rate overshoots the minimum and too small a rate slows convergence.",
+    ),
+    _q(
+        "ds_int_4",
+        "Data Scientist",
+        "Intermediate",
+        "When working with a heavily imbalanced dataset like fraud detection, how do you train and evaluate a reliable classifier?",
+        ["imbalanced", "fraud", "resampling", "smote", "class weight", "precision-recall"],
+        [
+            ("Proper metrics over raw accuracy", ["pr-auc", "precision", "recall", "f1", "accuracy"]),
+            ("Class weights or resampling on train", ["class weight", "oversample", "undersample", "smote"]),
+            ("Threshold tuning and leakage avoidance", ["threshold", "train only", "validation"]),
+        ],
+        "Discuss focusing on PR-AUC and recall/precision, adjusting class weights or resampling only inside training folds, and tuning probability thresholds for business cost.",
+    ),
+    _q(
+        "ds_int_5",
+        "Data Scientist",
+        "Intermediate",
+        "How do you choose between Grid Search, Random Search, and Bayesian Optimization when tuning model hyperparameters?",
+        ["hyperparameter", "grid search", "random search", "bayesian", "cross-validation", "tuning"],
+        [
+            ("Grid search tries fixed combinations", ["grid search", "exhaustive", "expensive", "small"]),
+            ("Random search explores continuous ranges", ["random search", "sample", "faster", "important"]),
+            ("Bayesian uses past trials smartly", ["bayesian", "optuna", "prior", "efficient"]),
+        ],
+        "Compare Grid Search's exhaustive grid with Random Search's better coverage of important parameters and Bayesian Optimization's adaptive search over expensive models.",
+    ),
+    _q(
+        "ds_adv_4",
+        "Data Scientist",
+        "Advanced",
+        "What is the curse of dimensionality, and how do PCA and feature selection help prevent models from overfitting high-dimensional data?",
+        ["dimensionality", "pca", "feature selection", "overfitting", "sparsity", "variance"],
+        [
+            ("Data sparsity in many dimensions", ["sparse", "distance", "volume", "features"]),
+            ("PCA projects orthogonal variance axes", ["pca", "variance", "orthogonal", "compress"]),
+            ("Feature selection preserves interpretability", ["feature selection", "lasso", "importance", "interpret"]),
+        ],
+        "Explain how many features make observations sparse and prone to overfitting, comparing PCA variance compression with interpretable feature selection.",
+    ),
+    _q(
+        "ds_adv_5",
+        "Data Scientist",
+        "Advanced",
+        "When an A/B test runs on a social network where users interact with each other, what is network interference and how do you handle it?",
+        ["network interference", "sutva", "cluster randomization", "a/b test", "spillover", "experiment"],
+        [
+            ("Treatment spilling over to control", ["spillover", "interference", "interact", "sutva", "bias"]),
+            ("Cluster or geo-based randomization", ["cluster", "graph", "geo", "market", "community"]),
+            ("Measuring switchback or ego clusters", ["switchback", "ego", "variance", "power"]),
+        ],
+        "Explain how user-level tests break SUTVA when control and treatment users interact, requiring graph-cluster, geo, or switchback randomization instead.",
+    ),
+    # --- AI/ML Engineer (+6) ---
+    _q(
+        "ml_beg_5",
+        "AI/ML Engineer",
+        "Beginner",
+        "How do Dropout and Batch Normalization help neural networks train more smoothly and avoid overfitting?",
+        ["dropout", "batch normalization", "overfitting", "neural network", "regularization", "stability"],
+        [
+            ("Dropout disables random neurons", ["dropout", "random", "zero", "co-adaptation", "overfit"]),
+            ("Batch norm stabilizes layer inputs", ["batch norm", "mean", "variance", "normalize", "gradient"]),
+            ("Training vs inference behavior", ["inference", "eval", "running mean", "scale"]),
+        ],
+        "Explain that Dropout regularizes by randomly dropping activations during training, while Batch Normalization stabilizes layer distributions so deeper models converge faster.",
+    ),
+    _q(
+        "ml_beg_6",
+        "AI/ML Engineer",
+        "Beginner",
+        "What loss functions do we use for regression versus multi-class classification, and why does cross-entropy work well for probabilities?",
+        ["loss function", "cross-entropy", "mse", "mae", "softmax", "probability"],
+        [
+            ("MSE or MAE for continuous values", ["mse", "mae", "regression", "continuous", "error"]),
+            ("Cross-entropy for classification", ["cross-entropy", "softmax", "log loss", "classification"]),
+            ("Strong gradient on confident errors", ["confident", "probability", "gradient", "penalty"]),
+        ],
+        "Contrast MSE/MAE for continuous regression targets with cross-entropy over softmax probabilities, which strongly penalizes confident wrong predictions.",
+    ),
+    _q(
+        "ml_int_4",
+        "AI/ML Engineer",
+        "Intermediate",
+        "How does tokenization work in Large Language Models, and why do token limits affect both context window cost and reasoning?",
+        ["tokenization", "bpe", "subword", "context window", "llm", "cost"],
+        [
+            ("Subword BPE splitting vs whole words", ["subword", "bpe", "vocabulary", "rare word", "split"]),
+            ("Context window quadratic/memory budget", ["context window", "kv cache", "memory", "truncate"]),
+            ("Latency and API cost per token", ["latency", "cost", "pricing", "prompt length"]),
+        ],
+        "Explain BPE subword tokenization balancing vocabulary size with unknown words, and how context length increases KV-cache memory, latency, and cost.",
+    ),
+    _q(
+        "ml_int_5",
+        "AI/ML Engineer",
+        "Intermediate",
+        "When building an AI assistant with external tools, how does function calling work and how do you guard against invalid outputs?",
+        ["function calling", "tool use", "json schema", "llm", "guardrail", "validation"],
+        [
+            ("Structured tool schemas in prompts", ["schema", "json", "arguments", "tool"]),
+            ("Strict validation and allowlisting", ["validate", "pydantic", "allowlist", "sanitize"]),
+            ("Retries, sandboxing, and timeouts", ["retry", "sandbox", "timeout", "fallback"]),
+        ],
+        "Describe exposing typed tool schemas to the model, validating returned JSON strictly before execution, enforcing permission scopes, and handling malformed tool calls.",
+    ),
+    _q(
+        "ml_adv_4",
+        "AI/ML Engineer",
+        "Advanced",
+        "How can you mitigate prompt injection and hallucination risks in a customer-facing Retrieval-Augmented Generation system?",
+        ["prompt injection", "hallucination", "rag", "grounding", "guardrail", "citation"],
+        [
+            ("Untrusted context isolation from instructions", ["prompt injection", "untrusted", "system prompt", "delimit"]),
+            ("Grounded citations and abstain behavior", ["citation", "source", "grounded", "abstain", "unknown"]),
+            ("Output filters and access controls", ["acl", "permission", "filter", "eval"]),
+        ],
+        "Cover separating untrusted retrieved text from system instructions, enforcing document-level ACLs, requiring grounded citations, and letting the model say it does not know.",
+    ),
+    _q(
+        "ml_adv_5",
+        "AI/ML Engineer",
+        "Advanced",
+        "What is vector search indexing, such as HNSW or IVF, and why is exact brute-force similarity too slow at millions of embeddings?",
+        ["vector search", "hnsw", "ann", "embedding", "cosine", "latency"],
+        [
+            ("Brute force scales linearly O(N*d)", ["brute force", "linear", "million", "slow"]),
+            ("Approximate nearest neighbor graphs", ["ann", "hnsw", "graph", "ivf", "cluster"]),
+            ("Recall vs latency and memory trade-off", ["recall", "latency", "memory", "quantization"]),
+        ],
+        "Explain why exact scans fail at scale and how ANN indexes like HNSW and IVF trade tiny amounts of recall for millisecond search, tuned alongside memory and quantization.",
+    ),
+    # --- Cloud Engineer (+6) ---
+    _q(
+        "cloud_beg_5",
+        "Cloud Engineer",
+        "Beginner",
+        "What roles do DNS and a Content Delivery Network, or CDN, play when a user loads a cloud-hosted application?",
+        ["dns", "cdn", "edge", "cache", "latency", "ip address"],
+        [
+            ("DNS resolves domain names to IPs", ["dns", "domain", "ip", "resolve", "record"]),
+            ("CDN serves assets from edge locations", ["cdn", "edge", "cache", "static", "closer"]),
+            ("Lower latency and origin protection", ["latency", "origin", "bandwidth", "ddos"]),
+        ],
+        "Explain that DNS translates readable domain names to server IP addresses while a CDN caches content at nearby edge nodes to cut latency and protect the origin.",
+    ),
+    _q(
+        "cloud_beg_6",
+        "Cloud Engineer",
+        "Beginner",
+        "In cloud security, what is the difference between IAM users, roles, and policies, and why are IAM roles preferred on servers?",
+        ["iam", "role", "policy", "temporary credentials", "least privilege", "cloud"],
+        [
+            ("Policies define permissions JSON", ["policy", "permission", "allow", "deny", "least privilege"]),
+            ("IAM roles issue temporary tokens", ["role", "temporary", "token", "rotate", "assume"]),
+            ("Avoiding hardcoded static access keys", ["static key", "hardcode", "secret", "leak"]),
+        ],
+        "Explain policies as permission documents, IAM users as permanent identities, and IAM roles as temporary auto-rotated credentials attached to compute without storing static keys.",
+    ),
+    _q(
+        "cloud_int_4",
+        "Cloud Engineer",
+        "Intermediate",
+        "What are the main benefits and drawbacks of serverless functions like AWS Lambda compared with running containers?",
+        ["serverless", "lambda", "container", "cold start", "scaling", "stateless"],
+        [
+            ("Pay-per-use and zero server management", ["pay per use", "idle", "auto-scale", "no server"]),
+            ("Cold starts and timeout/memory caps", ["cold start", "timeout", "limit", "stateless"]),
+            ("When containers suit steady workloads", ["steady", "long-running", "container", "predictable"]),
+        ],
+        "Compare serverless's automatic scaling and zero idle cost with cold-start latency and runtime limits, noting containers are better for steady or long-running jobs.",
+    ),
+    _q(
+        "cloud_int_5",
+        "Cloud Engineer",
+        "Intermediate",
+        "How does Auto Scaling decide when to add or remove cloud servers, and what can go wrong if cooldown settings are misconfigured?",
+        ["auto scaling", "cpu", "cooldown", "scale out", "oscillation", "health check"],
+        [
+            ("Target tracking on metrics", ["metric", "cpu", "queue", "latency", "threshold"]),
+            ("Cooldown period prevents thrashing", ["cooldown", "oscillate", "thrashing", "wait"]),
+            ("Graceful draining and health checks", ["drain", "health check", "warmup", "terminate"]),
+        ],
+        "Explain scaling on CPU or queue depth metrics, using cooldowns and warmup periods to avoid rapid scale-out/scale-in thrashing, and draining active connections gracefully.",
+    ),
+    _q(
+        "cloud_adv_4",
+        "Cloud Engineer",
+        "Advanced",
+        "How do you handle secrets management and key rotation cleanly across multiple microservices and Kubernetes clusters?",
+        ["secrets manager", "kms", "rotation", "kubernetes", "encryption", "audit"],
+        [
+            ("Centralized encrypted secret store", ["secrets manager", "vault", "kms", "encrypt"]),
+            ("Dynamic or automated key rotation", ["rotate", "automatic", "short-lived", "lease"]),
+            ("RBAC access, audit logs, no Git secrets", ["audit", "rbac", "env", "git", "mount"]),
+        ],
+        "Discuss storing secrets in Vault or cloud Secrets Manager backed by KMS, mounting via CSI/IAM roles without Git commits, rotating keys automatically, and auditing access.",
+    ),
+    _q(
+        "cloud_adv_5",
+        "Cloud Engineer",
+        "Advanced",
+        "When designing a multi-tier cloud platform, how do you prepare for noisy neighbors, zone failures, and chaos testing?",
+        ["availability zone", "chaos engineering", "resilience", "quota", "failover", "blast radius"],
+        [
+            ("Multi-AZ spread and resource quotas", ["multi-az", "zone", "quota", "limit", "isolation"]),
+            ("Limiting blast radius per tenant", ["blast radius", "cell", "throttle", "isolate"]),
+            ("Controlled chaos experiments in staging", ["chaos", "fault injection", "game day", "verify"]),
+        ],
+        "Describe deploying across availability zones, bounding tenant resource quotas to limit blast radius, and verifying failover behavior with controlled fault injection.",
+    ),
+    # --- Cybersecurity Engineer (+6) ---
+    _q(
+        "sec_beg_5",
+        "Cybersecurity Engineer",
+        "Beginner",
+        "What is phishing or social engineering, and what practical technical controls reduce the risk of stolen employee credentials?",
+        ["phishing", "social engineering", "mfa", "fido2", "dmarc", "credential"],
+        [
+            ("Manipulating human trust for access", ["phishing", "human", "deceive", "fake", "link"]),
+            ("Phishing-resistant MFA and SSO", ["mfa", "fido2", "passkey", "hardware key", "sso"]),
+            ("Email filtering and least privilege", ["dmarc", "spf", "dkim", "awareness", "least privilege"]),
+        ],
+        "Define social engineering and explain defending with phishing-resistant MFA such as FIDO2 passkeys, SPF/DKIM/DMARC email checks, and least-privilege accounts.",
+    ),
+    _q(
+        "sec_beg_6",
+        "Cybersecurity Engineer",
+        "Beginner",
+        "How do firewalls, VPNs, and Intrusion Detection Systems differ in how they protect an organization's network?",
+        ["firewall", "vpn", "ids", "ips", "traffic", "packet"],
+        [
+            ("Firewall filters allowed ports and IPs", ["firewall", "rule", "port", "block", "allow"]),
+            ("VPN encrypts remote traffic tunnels", ["vpn", "encrypt", "tunnel", "remote"]),
+            ("IDS monitors alerts vs IPS blocks", ["ids", "ips", "detect", "alert", "signature"]),
+        ],
+        "Contrast firewalls filtering traffic by rules, VPNs encrypting remote tunnels, and IDS/IPS inspecting packet patterns to alert on or block suspicious activity.",
+    ),
+    _q(
+        "sec_int_4",
+        "Cybersecurity Engineer",
+        "Intermediate",
+        "What is the difference between Cross-Site Scripting and Cross-Site Request Forgery, and how do teams prevent each attack?",
+        ["xss", "csrf", "cookie", "escape", "samesite", "token"],
+        [
+            ("XSS injects untrusted browser script", ["xss", "script", "escape", "encode", "csp"]),
+            ("CSRF tricks authenticated requests", ["csrf", "forged", "cookie", "cross-origin"]),
+            ("Output encoding vs CSRF tokens/SameSite", ["csrf token", "samesite", "httponly", "sanitize"]),
+        ],
+        "Contrast XSS executing malicious JavaScript (stopped via output encoding and CSP) with CSRF forging unintended state-changing requests (stopped via SameSite cookies and CSRF tokens).",
+    ),
+    _q(
+        "sec_int_5",
+        "Cybersecurity Engineer",
+        "Intermediate",
+        "What is Role-Based Access Control compared with Attribute-Based Access Control, and how do you avoid broken access control bugs?",
+        ["rbac", "abac", "authorization", "idor", "access control", "server-side"],
+        [
+            ("RBAC maps permissions to job roles", ["rbac", "role", "admin", "viewer"]),
+            ("ABAC uses context attributes", ["abac", "attribute", "department", "owner", "time"]),
+            ("Preventing IDOR via server-side checks", ["idor", "ownership", "server-side", "deny by default"]),
+        ],
+        "Compare role-based RBAC with context-aware ABAC and emphasize enforcing deny-by-default object ownership checks on the server to prevent IDOR flaws.",
+    ),
+    _q(
+        "sec_adv_4",
+        "Cybersecurity Engineer",
+        "Advanced",
+        "How does a SIEM platform collect and correlate security telemetry, and how do you reduce alert fatigue for a security operations team?",
+        ["siem", "log", "correlation", "alert fatigue", "soar", "detection"],
+        [
+            ("Centralized log ingestion and rules", ["siem", "log", "ingest", "correlate", "rule"]),
+            ("Tuning false positives and baselining", ["false positive", "tune", "baseline", "threshold"]),
+            ("Enrichment and SOAR automation", ["soar", "automate", "triage", "context", "severity"]),
+        ],
+        "Explain how SIEMs correlate endpoint, cloud, and auth logs, and reduce noise by tuning noisy rules, enriching alerts with context, and automating low-risk triage.",
+    ),
+    _q(
+        "sec_adv_5",
+        "Cybersecurity Engineer",
+        "Advanced",
+        "How do you secure Docker containers and Kubernetes workloads in production to minimize container breakout risks?",
+        ["container security", "non-root", "kubernetes", "read-only", "image scan", "capabilities"],
+        [
+            ("Minimal scanned images without secrets", ["minimal", "distroless", "scan", "cve", "trivy"]),
+            ("Non-root user and dropped capabilities", ["non-root", "capabilities", "privileged", "read-only"]),
+            ("Network policies and pod isolation", ["network policy", "seccomp", "namespace", "admission"]),
+        ],
+        "Describe using minimal scanned base images, running containers as non-root with read-only filesystems and dropped Linux capabilities, and enforcing Kubernetes network policies.",
+    ),
+    # --- Database Administrator (+6) ---
+    _q(
+        "dba_beg_5",
+        "Database Administrator",
+        "Beginner",
+        "What does ON DELETE CASCADE or RESTRICT do on a foreign key constraint, and why should cascades be used carefully?",
+        ["foreign key", "cascade", "restrict", "referential integrity", "delete", "orphan"],
+        [
+            ("Foreign key preserves parent-child links", ["foreign key", "orphan", "integrity", "reference"]),
+            ("CASCADE deletes children automatically", ["cascade", "automatic", "child", "delete"]),
+            ("RESTRICT blocks unsafe accidental wipes", ["restrict", "block", "accidental", "data loss"]),
+        ],
+        "Explain that RESTRICT blocks deleting referenced parents, whereas CASCADE automatically deletes dependent child rows which can silently wipe large amounts of data if misused.",
+    ),
+    _q(
+        "dba_beg_6",
+        "Database Administrator",
+        "Beginner",
+        "What is the difference between SQL DELETE, TRUNCATE, and DROP commands in terms of data, structure, and rollback?",
+        ["delete", "truncate", "drop", "rollback", "transaction", "table"],
+        [
+            ("DELETE removes filtered rows logged", ["delete", "where", "row", "rollback", "logged"]),
+            ("TRUNCATE clears all rows quickly", ["truncate", "all rows", "reset", "fast", "ddl"]),
+            ("DROP deletes entire table structure", ["drop", "schema", "structure", "gone"]),
+        ],
+        "Contrast row-by-row transactional DELETE (supports WHERE and rollback), fast table-clearing TRUNCATE, and DROP which removes both rows and table definition.",
+    ),
+    _q(
+        "dba_int_4",
+        "Database Administrator",
+        "Intermediate",
+        "How does a regular SQL View differ from a Materialized View, and what happens if a materialized view goes stale?",
+        ["view", "materialized view", "cache", "refresh", "stale", "query"],
+        [
+            ("Standard view is a saved query", ["view", "virtual", "saved query", "live"]),
+            ("Materialized view stores computed rows", ["materialized", "disk", "precomputed", "fast"]),
+            ("Refresh schedules and staleness trade-off", ["refresh", "stale", "concurrently", "lag"]),
+        ],
+        "Explain that standard views re-run their query every time while materialized views cache precomputed results on disk for fast reads at the cost of periodic refreshes.",
+    ),
+    _q(
+        "dba_int_5",
+        "Database Administrator",
+        "Intermediate",
+        "What is database connection pooling, and what problems happen when hundreds of app servers open direct database connections?",
+        ["connection pool", "pgbouncer", "memory", "context switch", "concurrency", "latency"],
+        [
+            ("Cost of creating direct DB processes", ["handshake", "memory", "cpu", "context switch"]),
+            ("Pooling multiplexes active requests", ["pool", "reuse", "pgbouncer", "queue", "limit"]),
+            ("Preventing max_connections exhaustion", ["max_connections", "exhaust", "timeout"]),
+        ],
+        "Describe how per-connection memory and CPU context switching degrade databases under load, and how pools like PgBouncer reuse a bounded number of active database connections.",
+    ),
+    _q(
+        "dba_adv_4",
+        "Database Administrator",
+        "Advanced",
+        "When read traffic overwhelms a primary database, how do read replicas help, and how do you handle replication lag bugs?",
+        ["read replica", "replication lag", "consistency", "stale read", "primary", "failover"],
+        [
+            ("Offloading read queries from primary", ["read replica", "offload", "scale read", "async"]),
+            ("Stale reads right after writes", ["replication lag", "stale", "read after write", "delay"]),
+            ("Routing critical reads back to primary", ["sticky", "primary", "token", "lsn", "consistent"]),
+        ],
+        "Explain offloading read-heavy traffic to asynchronous replicas while preventing read-your-own-writes bugs by routing fresh post-write reads to the primary or waiting on LSN.",
+    ),
+    _q(
+        "dba_adv_5",
+        "Database Administrator",
+        "Advanced",
+        "What is database table partitioning, and when does range or hash partitioning make maintenance and queries faster than one huge table?",
+        ["partitioning", "range", "hash", "partition pruning", "retention", "index"],
+        [
+            ("Splitting large table into smaller chunks", ["partition", "range", "hash", "chunk", "date"]),
+            ("Partition pruning skips unneeded chunks", ["pruning", "scan", "smaller index", "memory"]),
+            ("Fast archival by dropping old partitions", ["drop partition", "retention", "vacuum", "archive"]),
+        ],
+        "Explain splitting billion-row tables by date range or key hash so queries prune irrelevant partitions, indexes fit in RAM, and old partitions can be dropped cleanly.",
+    ),
 ]
 
 QUESTIONS_BY_ID: dict[str, dict[str, Any]] = {q["id"]: q for q in QUESTION_BANK}
@@ -1823,27 +2617,228 @@ def get_question_by_id(question_id: str) -> Optional[dict[str, Any]]:
     return QUESTIONS_BY_ID.get(question_id)
 
 
+_QUESTION_BOILERPLATE = {
+    "what", "is", "are", "the", "a", "an", "in", "of", "to", "for", "on", "with",
+    "and", "or", "between", "difference", "different", "differ", "compare",
+    "comparison", "how", "does", "do", "why", "when", "where", "which", "would",
+    "you", "your", "use", "used", "using", "explain", "describe", "tell", "me",
+    "about", "please", "give", "one", "example", "examples", "common", "main",
+    "best", "better", "instead", "other", "each", "can", "could", "should",
+    "might", "work", "works", "working", "mean", "meaning", "called", "python",
+    "java", "sql", "cloud", "web", "software", "data", "system", "systems",
+    "database", "security", "application", "applications", "model", "models",
+}
+
+
+def _stem_token(word: str) -> str:
+    if len(word) <= 4:
+        return word
+    for suffix in ("ingly", "edly", "ation", "ment", "ness", "ities", "ity", "ing", "ies", "ied", "ed", "es", "s"):
+        if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+            if suffix in ("ies", "ied"):
+                return word[:-3] + "y"
+            if suffix == "es":
+                stem = word[:-2]
+                if stem.endswith(("s", "x", "z", "sh", "ch")):
+                    return stem
+                continue
+            return word[: -len(suffix)]
+    return word
+
+
+def normalize_question_tokens(text: str) -> set[str]:
+    """Extract normalized meaningful topic stems from a question string."""
+    raw = re.findall(r"[a-z0-9_+#*]+", (text or "").lower())
+    return {
+        _stem_token(tok)
+        for tok in raw
+        if len(tok) >= 2 and tok not in _QUESTION_BOILERPLATE
+    }
+
+
+def are_questions_similar(
+    text_a: str,
+    text_b: str,
+    keywords_a: Optional[list[str]] = None,
+    keywords_b: Optional[list[str]] = None,
+) -> bool:
+    """
+    Detect exact duplicates, paraphrases, and reworded questions testing the same narrow topic.
+    """
+    norm_a = re.sub(r"[^a-z0-9]+", " ", (text_a or "").lower()).strip()
+    norm_b = re.sub(r"[^a-z0-9]+", " ", (text_b or "").lower()).strip()
+    if not norm_a or not norm_b:
+        return False
+    if norm_a == norm_b:
+        return True
+
+    tokens_a = normalize_question_tokens(text_a)
+    tokens_b = normalize_question_tokens(text_b)
+    if not tokens_a or not tokens_b:
+        return False
+
+    shared = tokens_a & tokens_b
+    union_count = len(tokens_a | tokens_b)
+    min_count = min(len(tokens_a), len(tokens_b))
+    jaccard = len(shared) / max(union_count, 1)
+    containment = len(shared) / max(min_count, 1)
+
+    if len(shared) >= 3 and (jaccard >= 0.48 or containment >= 0.68):
+        return True
+    if len(shared) == 2 and min_count <= 3 and containment >= 0.66:
+        return True
+
+    if keywords_a and keywords_b:
+        kw_a = {_stem_token(k.lower()) for k in keywords_a if k and k.lower() not in _QUESTION_BOILERPLATE}
+        kw_b = {_stem_token(k.lower()) for k in keywords_b if k and k.lower() not in _QUESTION_BOILERPLATE}
+        if kw_a and kw_b:
+            kw_shared = kw_a & kw_b
+            kw_min = min(len(kw_a), len(kw_b))
+            if len(kw_shared) >= 3 and len(kw_shared) / max(kw_min, 1) >= 0.70 and len(shared) >= 2:
+                return True
+
+    return False
+
+
+def _parse_skill_tokens(skills: Any) -> set[str]:
+    if not skills:
+        return set()
+    if isinstance(skills, str):
+        parts = re.split(r"[,;/|\n]+", skills)
+    elif isinstance(skills, (list, tuple, set)):
+        parts = [str(s) for s in skills]
+    else:
+        return set()
+    tokens: set[str] = set()
+    for p in parts:
+        for tok in re.findall(r"[a-z0-9_+#*]+", p.lower()):
+            if len(tok) >= 2 and tok not in _QUESTION_BOILERPLATE:
+                tokens.add(_stem_token(tok))
+    return tokens
+
+
 def select_questions_for_interview(
     job_role: str,
     difficulty: str,
     num_questions: int,
+    exclude_ids: Optional[set[str] | list[str]] = None,
+    exclude_texts: Optional[list[str]] = None,
+    skills: Any = None,
 ) -> list[dict[str, Any]]:
     """
-    Select unique, strictly role-relevant questions.
+    Select unique, non-repeating, role-relevant questions covering diverse topics.
 
-    Starts with the chosen role + difficulty. If num_questions exceeds the
-    count in that exact tier, supplements only from other difficulties of
-    the same job_role (never from unrelated roles).
+    Prioritizes unseen questions in the requested difficulty, then nearest difficulty
+    tiers of the same role, boosts any user-provided skills, and avoids repeating or
+    paraphrasing previously asked questions. Falls back to least-recently-asked items
+    only if all unseen questions for the role have been exhausted.
     """
     role_questions = [q for q in QUESTION_BANK if q["role"] == job_role]
     if not role_questions:
         return []
 
-    primary = [q for q in role_questions if q["difficulty"] == difficulty]
-    others = [q for q in role_questions if q["difficulty"] != difficulty]
+    excluded_id_set = {str(qid) for qid in (exclude_ids or [])}
+    excluded_text_list = [t for t in (exclude_texts or []) if t]
+    skill_tokens = _parse_skill_tokens(skills)
 
-    random.shuffle(primary)
-    random.shuffle(others)
+    # Order difficulties nearest-first starting with the chosen tier
+    difficulty_order_map = {
+        "Beginner": ["Beginner", "Intermediate", "Advanced"],
+        "Intermediate": ["Intermediate", "Beginner", "Advanced"],
+        "Advanced": ["Advanced", "Intermediate", "Beginner"],
+    }
+    tier_order = difficulty_order_map.get(difficulty, DIFFICULTY_LEVELS)
 
-    combined = primary + others
-    return combined[: min(num_questions, len(combined))]
+    def _recency_rank(question: dict[str, Any]) -> int:
+        # Higher rank = asked more recently; -1 = unseen
+        if question["id"] in excluded_id_set:
+            for idx, txt in enumerate(excluded_text_list):
+                if are_questions_similar(question["text"], txt):
+                    return idx
+            return len(excluded_text_list)
+        for idx, txt in enumerate(excluded_text_list):
+            if are_questions_similar(question["text"], txt):
+                return idx
+        return -1
+
+    def _skill_score(question: dict[str, Any]) -> int:
+        if not skill_tokens:
+            return 0
+        q_tokens = normalize_question_tokens(question["text"])
+        for kw in question.get("topic_keywords", []):
+            q_tokens.update(normalize_question_tokens(kw))
+        return len(q_tokens & skill_tokens)
+
+    unseen_pools: list[list[dict[str, Any]]] = []
+    seen_candidates: list[tuple[int, int, dict[str, Any]]] = []
+
+    for tier_idx, tier_name in enumerate(tier_order):
+        tier_unseen = []
+        for q in role_questions:
+            if q["difficulty"] != tier_name:
+                continue
+            rank = _recency_rank(q)
+            if rank == -1:
+                tier_unseen.append(q)
+            else:
+                seen_candidates.append((tier_idx, -rank, q))
+        random.shuffle(tier_unseen)
+        if skill_tokens:
+            tier_unseen.sort(key=_skill_score, reverse=True)
+        unseen_pools.append(tier_unseen)
+
+    # Least-recently-asked items come first among previously seen fallback candidates
+    random.shuffle(seen_candidates)
+    seen_candidates.sort(key=lambda item: (item[0], item[1]))
+
+    selected: list[dict[str, Any]] = []
+    used_ids: set[str] = set()
+
+    def _can_pick(candidate: dict[str, Any]) -> bool:
+        if candidate["id"] in used_ids:
+            return False
+        for already in selected:
+            if are_questions_similar(
+                candidate["text"],
+                already["text"],
+                candidate.get("topic_keywords"),
+                already.get("topic_keywords"),
+            ):
+                return False
+        return True
+
+    def _topic_overlap(candidate: dict[str, Any]) -> int:
+        cand_kws = {_stem_token(k.lower()) for k in candidate.get("topic_keywords", [])}
+        overlap = 0
+        for already in selected:
+            al_kws = {_stem_token(k.lower()) for k in already.get("topic_keywords", [])}
+            overlap += len((cand_kws & al_kws) - _QUESTION_BOILERPLATE)
+        return overlap
+
+    # Pick greedily from unseen pools maximizing topic diversity & skill fit
+    for pool in unseen_pools:
+        while pool and len(selected) < num_questions:
+            # Re-rank remaining pool so least-overlapping topics are chosen first
+            valid_indices = [i for i, cand in enumerate(pool) if _can_pick(cand)]
+            if not valid_indices:
+                break
+            best_idx = min(
+                valid_indices,
+                key=lambda i: (_topic_overlap(pool[i]), -_skill_score(pool[i])),
+            )
+            chosen = pool.pop(best_idx)
+            selected.append(chosen)
+            used_ids.add(chosen["id"])
+        if len(selected) >= num_questions:
+            break
+
+    # Last-resort fallback: least-recently-asked items (only if unseen pool was exhausted)
+    if len(selected) < num_questions:
+        for _, _, cand in seen_candidates:
+            if len(selected) >= num_questions:
+                break
+            if _can_pick(cand):
+                selected.append(cand)
+                used_ids.add(cand["id"])
+
+    return selected[:num_questions]

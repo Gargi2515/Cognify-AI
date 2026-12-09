@@ -75,15 +75,27 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    // Add loading label on interview setup submit
+    // Add loading label on interview setup submit and restore on bfcache navigation
     const setupForm = document.getElementById("setupForm");
     if (setupForm) {
-        setupForm.addEventListener("submit", () => {
-            const btn = setupForm.querySelector('button[type="submit"]');
-            if (btn) {
-                btn.disabled = true;
-                btn.textContent = "Preparing Interview...";
+        const submitBtn = setupForm.querySelector('button[type="submit"]');
+        const originalBtnText = submitBtn ? submitBtn.textContent : "Start Mock Interview";
+        const resetSetupButton = () => {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = originalBtnText;
             }
+        };
+
+        setupForm.addEventListener("submit", () => {
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = "Preparing Interview...";
+            }
+        });
+
+        window.addEventListener("pageshow", () => {
+            resetSetupButton();
         });
     }
 

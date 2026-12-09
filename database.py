@@ -55,6 +55,7 @@ def init_db() -> None:
                     difficulty TEXT NOT NULL,
                     num_questions INTEGER NOT NULL,
                     question_ids_json TEXT NOT NULL,
+                    questions_data_json TEXT,
                     current_index INTEGER NOT NULL DEFAULT 0,
                     status TEXT NOT NULL DEFAULT 'in_progress',
                     practice_mode TEXT NOT NULL DEFAULT 'Voice',
@@ -86,6 +87,7 @@ def init_db() -> None:
                     positive_points_json TEXT NOT NULL,
                     improvements_json TEXT NOT NULL,
                     suggestion TEXT NOT NULL,
+                    sample_answer TEXT NOT NULL DEFAULT '',
                     feedback_summary TEXT NOT NULL,
                     answered_at TEXT NOT NULL,
                     FOREIGN KEY (session_id) REFERENCES interview_sessions (id) ON DELETE CASCADE,
@@ -122,6 +124,10 @@ def init_db() -> None:
                 conn.execute(
                     "ALTER TABLE interview_sessions ADD COLUMN guidelines_accepted INTEGER NOT NULL DEFAULT 1"
                 )
+            if "questions_data_json" not in session_cols:
+                conn.execute(
+                    "ALTER TABLE interview_sessions ADD COLUMN questions_data_json TEXT"
+                )
 
             answer_cols = {
                 row["name"]
@@ -130,6 +136,10 @@ def init_db() -> None:
             if "answer_mode" not in answer_cols:
                 conn.execute(
                     "ALTER TABLE interview_answers ADD COLUMN answer_mode TEXT NOT NULL DEFAULT 'text'"
+                )
+            if "sample_answer" not in answer_cols:
+                conn.execute(
+                    "ALTER TABLE interview_answers ADD COLUMN sample_answer TEXT NOT NULL DEFAULT ''"
                 )
     finally:
         conn.close()
@@ -235,11 +245,20 @@ def update_user_profile(
 # Interview session queries (always scoped by user_id)
 # ---------------------------------------------------------------------------
 
+def _hydrate_session(row: sqlite3.Row) -> dict[str, Any]:
+    data = dict(row)
+    data["question_ids"] = json.loads(data["question_ids_json"])
+    raw_qdata = data.get("questions_data_json")
+    data["questions_data"] = json.loads(raw_qdata) if raw_qdata else None
+    return data
+
+
 def create_interview_session(
     user_id: int,
     job_role: str,
     difficulty: str,
     question_ids: list[str],
+    questions_data: Optional[list[dict[str, Any]]] = None,
 ) -> int:
     """Create a new interview session for the logged-in user."""
     conn = get_connection()
@@ -249,9 +268,10 @@ def create_interview_session(
                 """
                 INSERT INTO interview_sessions (
                     user_id, job_role, difficulty, num_questions,
-                    question_ids_json, current_index, status, guidelines_accepted, created_at
+                    question_ids_json, questions_data_json, current_index,
+                    status, guidelines_accepted, created_at
                 )
-                VALUES (?, ?, ?, ?, ?, 0, 'in_progress', 0, ?)
+                VALUES (?, ?, ?, ?, ?, ?, 0, 'in_progress', 0, ?)
                 """,
                 (
                     user_id,
@@ -259,10 +279,52 @@ def create_interview_session(
                     difficulty,
                     len(question_ids),
                     json.dumps(question_ids),
+                    json.dumps(questions_data) if questions_data is not None else None,
                     utc_now_iso(),
                 ),
             )
             return int(cursor.lastrowid)
+    finally:
+        conn.close()
+
+
+def update_session_slot_question(
+    session_id: int,
+    user_id: int,
+    slot_index: int,
+    question_dict: dict[str, Any],
+) -> bool:
+    """Replace an upcoming question slot with a dynamically generated follow-up question."""
+    conn = get_connection()
+    try:
+        with conn:
+            row = conn.execute(
+                "SELECT question_ids_json, questions_data_json FROM interview_sessions WHERE id = ? AND user_id = ?",
+                (session_id, user_id),
+            ).fetchone()
+            if not row:
+                return False
+            question_ids = json.loads(row["question_ids_json"])
+            questions_data = json.loads(row["questions_data_json"]) if row["questions_data_json"] else None
+            if slot_index < 0 or slot_index >= len(question_ids):
+                return False
+            question_ids[slot_index] = question_dict["id"]
+            if isinstance(questions_data, list) and len(questions_data) == len(question_ids):
+                questions_data[slot_index] = question_dict
+            conn.execute(
+                """
+                UPDATE interview_sessions
+                SET question_ids_json = ?, questions_data_json = ?
+                WHERE id = ? AND user_id = ?
+                """,
+                (
+                    json.dumps(question_ids),
+                    json.dumps(questions_data) if questions_data is not None else None,
+                    session_id,
+                    user_id,
+                ),
+            )
+            return True
     finally:
         conn.close()
 
@@ -299,9 +361,7 @@ def get_session_for_user(session_id: int, user_id: int) -> Optional[dict[str, An
         ).fetchone()
         if not row:
             return None
-        data = dict(row)
-        data["question_ids"] = json.loads(data["question_ids_json"])
-        return data
+        return _hydrate_session(row)
     finally:
         conn.close()
 
@@ -321,9 +381,7 @@ def get_latest_session_for_user(user_id: int, completed_only: bool = False) -> O
         row = conn.execute(query, (user_id,)).fetchone()
         if not row:
             return None
-        data = dict(row)
-        data["question_ids"] = json.loads(data["question_ids_json"])
-        return data
+        return _hydrate_session(row)
     finally:
         conn.close()
 
@@ -359,9 +417,9 @@ def save_interview_answer(
                     session_id, user_id, question_id, question_order, question_text,
                     answer_transcript, answer_mode, relevance_score, coverage_score, structure_score,
                     clarity_score, overall_score, positive_points_json, improvements_json,
-                    suggestion, feedback_summary, answered_at
+                    suggestion, sample_answer, feedback_summary, answered_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(session_id, question_id) DO UPDATE SET
                     answer_transcript = excluded.answer_transcript,
                     answer_mode = excluded.answer_mode,
@@ -373,6 +431,7 @@ def save_interview_answer(
                     positive_points_json = excluded.positive_points_json,
                     improvements_json = excluded.improvements_json,
                     suggestion = excluded.suggestion,
+                    sample_answer = excluded.sample_answer,
                     feedback_summary = excluded.feedback_summary,
                     answered_at = excluded.answered_at
                 """,
@@ -392,6 +451,7 @@ def save_interview_answer(
                     json.dumps(evaluation["positive_points"]),
                     json.dumps(evaluation["improvements"]),
                     evaluation["suggestion"],
+                    evaluation.get("sample_answer", ""),
                     evaluation["summary"],
                     utc_now_iso(),
                 ),
@@ -570,5 +630,76 @@ def get_user_dashboard_stats(user_id: int) -> dict[str, Any]:
             "avg_score": round(float(row["avg_score"]), 1),
             "best_score": round(float(row["best_score"]), 1),
         }
+    finally:
+        conn.close()
+
+
+def get_user_previously_asked_questions(
+    user_id: int,
+    job_role: Optional[str] = None,
+    limit: int = 120,
+) -> tuple[set[str], list[str]]:
+    """
+    Return previously asked question IDs and ordered recent question texts (newest first)
+    for the given user from completed sessions and answered questions.
+    """
+    seen_ids: set[str] = set()
+    recent_texts: list[str] = []
+    seen_norm: set[str] = set()
+
+    def _record_text(raw: str) -> None:
+        cleaned = " ".join((raw or "").split()).strip()
+        if not cleaned:
+            return
+        norm = cleaned.lower()
+        if norm not in seen_norm:
+            seen_norm.add(norm)
+            recent_texts.append(cleaned)
+
+    conn = get_connection()
+    try:
+        ans_query = """
+            SELECT a.question_id, a.question_text
+            FROM interview_answers a
+            JOIN interview_sessions s ON s.id = a.session_id
+            WHERE a.user_id = ?
+        """
+        ans_params: list[Any] = [user_id]
+        if job_role:
+            ans_query += " AND s.job_role = ?"
+            ans_params.append(job_role)
+        ans_query += " ORDER BY a.answered_at DESC, a.id DESC LIMIT ?"
+        ans_params.append(limit)
+
+        for row in conn.execute(ans_query, ans_params).fetchall():
+            if row["question_id"]:
+                seen_ids.add(row["question_id"])
+            if row["question_text"]:
+                _record_text(row["question_text"])
+
+        sess_query = """
+            SELECT question_ids_json, questions_data_json
+            FROM interview_sessions
+            WHERE user_id = ? AND status = 'completed'
+        """
+        sess_params: list[Any] = [user_id]
+        if job_role:
+            sess_query += " AND job_role = ?"
+            sess_params.append(job_role)
+        sess_query += " ORDER BY completed_at DESC, id DESC LIMIT 20"
+
+        for row in conn.execute(sess_query, sess_params).fetchall():
+            qids = json.loads(row["question_ids_json"] or "[]")
+            for qid in qids:
+                if qid:
+                    seen_ids.add(str(qid))
+            if row["questions_data_json"]:
+                for qitem in json.loads(row["questions_data_json"]):
+                    if isinstance(qitem, dict) and qitem.get("text"):
+                        _record_text(qitem["text"])
+            if len(recent_texts) >= limit:
+                break
+
+        return seen_ids, recent_texts[:limit]
     finally:
         conn.close()

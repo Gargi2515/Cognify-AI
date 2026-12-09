@@ -73,8 +73,22 @@ FACT_CONTRADICTIONS: list[tuple[str, tuple[str, ...], str]] = [
     ("tuple", ("mutable", "can be modified", "can change elements", "append items"), "Tuples in Python are immutable, not mutable."),
     ("stack", ("fifo", "first in first out", "first-in first-out"), "A stack follows LIFO, not FIFO."),
     ("queue", ("lifo", "last in last out", "last-in first-out"), "A queue follows FIFO, not LIFO."),
-    ("shallow copy", ("recursive copy", "completely independent copy"), "A shallow copy shares nested references rather than deep cloning."),
-    ("deep copy", ("shares nested", "same nested reference"), "A deep copy clones nested objects independently."),
+    (
+        "shallow copy",
+        (
+            "recursive copy", "completely independent copy", "clones nested",
+            "independent nested", "independently", "duplicates nested", "deep cloning",
+        ),
+        "A shallow copy shares nested references rather than deep cloning.",
+    ),
+    (
+        "deep copy",
+        (
+            "shares nested", "same nested reference", "copies one reference",
+            "only copies one reference", "shares references", "one reference",
+        ),
+        "A deep copy clones nested objects independently.",
+    ),
     ("authentication", ("checks permissions", "user permissions only"), "Authentication verifies identity; authorization checks permissions."),
     ("authorization", ("verifies identity", "who the user is"), "Authorization checks permissions; authentication verifies identity."),
 ]
@@ -100,6 +114,11 @@ def _simple_stem(word: str) -> str:
                 return word[:-3] + "y"
             if suffix == "ied":
                 return word[:-3] + "y"
+            if suffix == "es":
+                stem = word[:-2]
+                if stem.endswith(("s", "x", "z", "sh", "ch")):
+                    return stem
+                continue
             return word[: -len(suffix)]
     return word
 
@@ -189,8 +208,31 @@ def evaluate_answer(question: dict[str, Any], raw_answer: str) -> dict[str, Any]
     unique_content = set(content_words)
     non_question_content = unique_content - q_set
 
-    # Detect explicit non-answers ("I don't know", "no idea", etc.) with no real content
-    is_non_answer = any(phrase in norm_answer for phrase in NON_ANSWER_PHRASES) and len(non_question_content) < 8
+    # Collect known domain terms & technical acronyms for this question
+    concepts = question.get("concepts", [])
+    question_term_tokens: set[str] = set()
+    has_concept_substance = False
+    for concept in concepts:
+        for term in concept.get("terms", []):
+            term_tokens = [t for t in _tokenize_words(term) if t not in STOP_WORDS]
+            question_term_tokens.update(term_tokens)
+            if (
+                not has_concept_substance
+                and term_tokens
+                and not set(term_tokens).issubset(q_set)
+                and _term_in_answer(term, norm_answer, answer_stems)
+            ):
+                has_concept_substance = True
+
+    for kw in question.get("topic_keywords", []):
+        question_term_tokens.update(_tokenize_words(kw))
+
+    # Detect explicit non-answers ("I don't know", "no idea", etc.) only when no real concept was provided
+    is_non_answer = (
+        any(phrase in norm_answer for phrase in NON_ANSWER_PHRASES)
+        and len(non_question_content) < 8
+        and not has_concept_substance
+    )
     if is_non_answer:
         return {
             "relevance": 0.0,
@@ -210,10 +252,19 @@ def evaluate_answer(question: dict[str, Any], raw_answer: str) -> dict[str, Any]
             "word_count": word_count,
         }
 
-    # Detect gibberish / non-pronounceable noise or excessive word spamming
+    # Detect gibberish / non-pronounceable noise or excessive word spamming while allowing valid tech acronyms
+    common_tech_acronyms = {
+        "jdk", "jre", "jvm", "sql", "css", "html", "http", "https", "xml", "json", "csv",
+        "jwt", "xss", "csrf", "vpc", "tls", "ssl", "dns", "tcp", "udp", "npm", "pip",
+        "cli", "sdk", "api", "ide", "orm", "dom", "mvc", "tdd", "bdd", "ci", "cd",
+        "ml", "ai", "nlp", "llm", "cpu", "gpu", "ram", "ssd", "git", "aws", "gcp",
+    }
+    known_acronyms = question_term_tokens | common_tech_acronyms
     lexical_diversity = len(set(words)) / max(word_count, 1)
-    vowel_words_ratio = sum(1 for w in words if re.search(r"[aeiouy0-9]", w)) / max(word_count, 1)
-    if (word_count >= 5 and lexical_diversity < 0.35) or vowel_words_ratio < 0.45:
+    pronounceable_ratio = sum(
+        1 for w in words if re.search(r"[aeiouy0-9]", w) or w in known_acronyms
+    ) / max(word_count, 1)
+    if (word_count >= 5 and lexical_diversity < 0.35) or pronounceable_ratio < 0.45:
         return {
             "relevance": 0.0,
             "coverage": 0.0,
@@ -239,7 +290,6 @@ def evaluate_answer(question: dict[str, Any], raw_answer: str) -> dict[str, Any]
     # -----------------------------------------------------------------------
     # 1. Coverage (30%) - Graded depth across expected technical concepts
     # -----------------------------------------------------------------------
-    concepts = question.get("concepts", [])
     covered_concepts: list[str] = []
     missing_concepts: list[str] = []
     concept_scores: list[float] = []
@@ -262,10 +312,12 @@ def evaluate_answer(question: dict[str, Any], raw_answer: str) -> dict[str, Any]
     concept_hit_ratio = len(covered_concepts) / total_concepts
 
     coverage_score = coverage_ratio * 100.0
-    if word_count < 14:
+    if word_count < 8:
         coverage_score = min(coverage_score, 40.0)
+    elif word_count < 14:
+        coverage_score = min(coverage_score, 58.0 if len(covered_concepts) >= 2 else 45.0)
     elif word_count < 26:
-        coverage_score = min(coverage_score, 70.0)
+        coverage_score = min(coverage_score, 72.0)
     coverage_score = _clamp(coverage_score * accuracy_factor)
 
     # -----------------------------------------------------------------------
@@ -280,17 +332,18 @@ def evaluate_answer(question: dict[str, Any], raw_answer: str) -> dict[str, Any]
         1 for kw in matched_topics if kw.lower() not in GENERIC_ROLE_TOPICS
     )
     topic_ratio = min(len(matched_topics) / max(min(len(topic_keywords), 4), 1), 1.0)
+    effective_topic_ratio = max(topic_ratio, concept_hit_ratio * 0.85)
 
     q_overlap = len(unique_content & q_set) / max(len(q_set), 1)
     added_substance_ratio = min(len(non_question_content) / 14.0, 1.0)
-    alignment_signal = min(1.0, 0.55 * concept_hit_ratio + 0.45 * topic_ratio)
+    alignment_signal = min(1.0, 0.55 * concept_hit_ratio + 0.45 * effective_topic_ratio)
 
     # Substance and question-framing points require actual topic/concept alignment
     substance_points = 10.0 * added_substance_ratio * alignment_signal
     framing_points = 10.0 * min(q_overlap * 1.3, 1.0) * min(1.0, concept_hit_ratio * 1.4 + specific_topic_hits * 0.25)
 
     relevance_score = (
-        34.0 * topic_ratio
+        34.0 * effective_topic_ratio
         + 46.0 * max(coverage_ratio, concept_hit_ratio * 0.85)
         + substance_points
         + framing_points
@@ -319,7 +372,14 @@ def evaluate_answer(question: dict[str, Any], raw_answer: str) -> dict[str, Any]
     )
 
     meaningful_depth = min(len(non_question_content) / 24.0, 1.0) * 35.0
-    sentence_points = 25.0 if sentence_count >= 3 else (15.0 if sentence_count == 2 else 6.0)
+    if sentence_count >= 3:
+        sentence_points = 25.0
+    elif sentence_count == 2:
+        sentence_points = 15.0
+    elif len(covered_concepts) >= 1 and connector_hits >= 1:
+        sentence_points = 14.0
+    else:
+        sentence_points = 6.0
     connector_points = min(connector_hits * 10.0, 22.0)
     example_points = 18.0 if example_hits >= 1 else 0.0
 
@@ -351,8 +411,10 @@ def evaluate_answer(question: dict[str, Any], raw_answer: str) -> dict[str, Any]
     filler_points = max(0.0, 30.0 - total_fillers * 5.0 - filler_ratio * 220.0)
 
     raw_clarity = pacing_points + diversity_points + filler_points
-    if word_count < 14:
-        raw_clarity *= word_count / 14.0
+    if word_count < 10:
+        raw_clarity *= word_count / 10.0
+    elif word_count < 14:
+        raw_clarity *= 0.85 + 0.15 * ((word_count - 10) / 4.0)
 
     clarity_gate = min(1.0, relevance_score / 50.0)
     clarity_score = _clamp(raw_clarity * (0.15 + 0.85 * clarity_gate) * accuracy_factor)

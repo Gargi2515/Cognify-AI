@@ -30,6 +30,7 @@ def _extract_csrf(html: str) -> str:
 
 class AIInterviewPlatformTests(unittest.TestCase):
     def setUp(self) -> None:
+        self._orig_gemini_key = os.environ.pop("GEMINI_API_KEY", None)
         self.db_file = tempfile.NamedTemporaryFile(delete=False, suffix=".db")
         self.db_file.close()
         os.environ["MOCK_INTERVIEWER_DB"] = self.db_file.name
@@ -39,6 +40,10 @@ class AIInterviewPlatformTests(unittest.TestCase):
         self.client_b = self.app.test_client()
 
     def tearDown(self) -> None:
+        if self._orig_gemini_key is not None:
+            os.environ["GEMINI_API_KEY"] = self._orig_gemini_key
+        else:
+            os.environ.pop("GEMINI_API_KEY", None)
         try:
             os.remove(self.db_file.name)
         except OSError:
@@ -699,7 +704,7 @@ class AIInterviewPlatformTests(unittest.TestCase):
     def test_10_simplified_questions_and_voice_pacing(self):
         from questions import JOB_ROLES, QUESTION_BANK
 
-        self.assertEqual(len(QUESTION_BANK), 120)
+        self.assertGreaterEqual(len(QUESTION_BANK), 180)
         roles_present = {q["role"] for q in QUESTION_BANK}
         self.assertEqual(roles_present, set(JOB_ROLES))
 
@@ -1150,6 +1155,460 @@ class AIInterviewPlatformTests(unittest.TestCase):
         self.assertIn("background: var(--page-bg);", css_text)
         self.assertIn("background: var(--white);", css_text)
         self.assertIn("color: var(--dark-blue);", css_text)
+
+    def test_17_llm_dynamic_questions_followups_evaluation_and_tts(self):
+        import io
+        import json as json_mod
+        from unittest.mock import patch
+        import llm_service
+
+        self.assertEqual(llm_service.map_difficulty_for_llm("Beginner"), "Easy")
+        self.assertEqual(llm_service.map_difficulty_for_llm("Intermediate"), "Medium")
+        self.assertEqual(llm_service.map_difficulty_for_llm("Advanced"), "Hard")
+
+        fake_secret_key = "AIzaSyTestSecretShouldNeverLeakToClient"
+        os.environ["GEMINI_API_KEY"] = fake_secret_key
+        self.assertTrue(llm_service.is_llm_configured())
+
+        dash = self._register_login_and_select_career_status(
+            self.client_a, "Aditi Kulkarni", "aditi@example.com", career_status="Student"
+        )
+        dash_html = dash.get_data(as_text=True)
+        self.assertNotIn(fake_secret_key, dash_html)
+        csrf = _extract_csrf(dash_html)
+
+        captured_prompts: list[str] = []
+
+        class _FakeHTTPResponse:
+            def __init__(self, payload: dict):
+                self._raw = json_mod.dumps({"candidates": [{"content": {"parts": [{"text": json_mod.dumps(payload)}]}}]}).encode("utf-8")
+
+            def read(self):
+                return self._raw
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+        def fake_urlopen(req, timeout=15):
+            # API key must stay strictly in server headers, never query string
+            self.assertNotIn(fake_secret_key, req.full_url)
+            self.assertEqual(req.headers.get("X-goog-api-key"), fake_secret_key)
+            body = json_mod.loads(req.data.decode("utf-8"))
+            prompt = body["contents"][0]["parts"][0]["text"]
+            captured_prompts.append(prompt)
+
+            if "Generate exactly 3 unique mock interview questions" in prompt:
+                return _FakeHTTPResponse({
+                    "questions": [
+                        {
+                            "category": "Technical",
+                            "text": "How does a Python virtual environment keep project packages separate?",
+                            "topic_keywords": ["virtual environment", "venv", "dependencies", "packages"],
+                            "concepts": [
+                                {"label": "Dependency isolation", "terms": ["isolate", "separate", "conflict"]},
+                                {"label": "Local packages folder", "terms": ["venv", "packages", "pip"]},
+                            ],
+                            "ideal_hint": "Explain isolating package versions per project using venv.",
+                        },
+                        {
+                            "category": "Technical",
+                            "text": "Why are Python sets useful when checking if an item exists?",
+                            "topic_keywords": ["set", "hash", "lookup", "unique"],
+                            "concepts": [
+                                {"label": "Unique items", "terms": ["unique", "duplicate"]},
+                                {"label": "Fast hash lookup", "terms": ["hash", "fast", "o(1)"]},
+                            ],
+                            "ideal_hint": "Sets remove duplicates and offer fast O(1) lookup.",
+                        },
+                        {
+                            "category": "HR",
+                            "text": "Tell me about a time you fixed a tough mistake while working with a team.",
+                            "topic_keywords": ["team", "mistake", "communication", "fix"],
+                            "concepts": [
+                                {"label": "Clear ownership", "terms": ["own", "mistake", "fix"]},
+                                {"label": "Team communication", "terms": ["team", "share", "communicate"]},
+                            ],
+                            "ideal_hint": "Share the issue, how you owned it, and what you learned.",
+                        },
+                    ]
+                })
+            if "Generate ONE clear, short follow-up interview question" in prompt:
+                return _FakeHTTPResponse({
+                    "category": "Technical",
+                    "text": "In your answer you mentioned version conflicts; how do you share the exact package list with teammates?",
+                    "topic_keywords": ["requirements.txt", "pip freeze", "packages", "team"],
+                    "concepts": [{"label": "Requirements file", "terms": ["requirements.txt", "freeze"]}],
+                    "ideal_hint": "Mention exporting packages into requirements.txt.",
+                })
+            # Evaluation call
+            if "random off topic bananas" in prompt:
+                return _FakeHTTPResponse({
+                    "relevance": 5,
+                    "coverage": 0,
+                    "structure": 10,
+                    "clarity": 15,
+                    "covered_concepts": [],
+                    "missing_concepts": ["Dependency isolation", "Local packages folder"],
+                    "positive_points": ["You submitted a spoken response."],
+                    "improvements": ["Your answer was off-topic and missed dependency isolation."],
+                    "suggestion": "Answer the actual question about Python virtual environments.",
+                    "sample_answer": "A Python virtual environment gives each project its own folder for libraries. This stops package version conflicts across projects.",
+                    "summary": "Off-topic response that did not answer the question.",
+                })
+            return _FakeHTTPResponse({
+                "relevance": 90,
+                "coverage": 80,
+                "structure": 85,
+                "clarity": 90,
+                "covered_concepts": ["Dependency isolation"],
+                "missing_concepts": ["requirements.txt export"],
+                "positive_points": [
+                    "You clearly explained why virtual environments prevent version conflicts.",
+                    "Your answer used simple, direct wording.",
+                ],
+                "improvements": ["Mention how requirements.txt records exact versions."],
+                "suggestion": "Add a quick note about sharing requirements.txt with your team.",
+                "sample_answer": "A virtual environment isolates packages in a separate folder per project to stop version conflicts. Teams also export packages to requirements.txt so everyone runs matching versions.",
+                "summary": "Strong answer covering isolation clearly.",
+            })
+
+        with patch("llm_service.urllib.request.urlopen", side_effect=fake_urlopen):
+            # Test another role & difficulty mapping (Cloud Engineer + Advanced -> Hard)
+            cloud_qs = llm_service.generate_interview_questions("Cloud Engineer", "Advanced", 3)
+            self.assertEqual(len(cloud_qs), 3)
+            self.assertTrue(any("Cloud Engineer" in p and "'Hard' difficulty" in p for p in captured_prompts))
+
+            # Start Beginner interview -> internally mapped to Easy
+            start_resp = self.client_a.post(
+                "/start",
+                data={"csrf_token": csrf, "job_role": "Python Developer", "difficulty": "Beginner", "num_questions": "3"},
+                follow_redirects=True,
+            )
+            self.assertEqual(start_resp.status_code, 200)
+            self.assertTrue(any("Python Developer" in p and "'Easy' difficulty" in p for p in captured_prompts))
+
+            csrf_g = _extract_csrf(start_resp.get_data(as_text=True))
+            iv_html = self.client_a.post(
+                "/confirm-guidelines",
+                data={"csrf_token": csrf_g},
+                follow_redirects=True,
+            ).get_data(as_text=True)
+            self.assertNotIn(fake_secret_key, iv_html)
+            self.assertIn("Sample Improved Answer:", iv_html)
+            csrf_iv = _extract_csrf(iv_html)
+
+            q1 = self.client_a.get("/question?format=json").get_json()
+            sid = q1["session_id"]
+            self.assertEqual(q1["question"]["source"], "llm")
+            self.assertIn("virtual environment", q1["question"]["text"])
+            self.assertFalse(q1["question"]["is_followup"])
+
+            # /tts must support dynamic LLM-generated question IDs
+            with patch("app.synthesize_indian_speech", return_value=b"ID3mock") as mock_tts:
+                tts_r = self.client_a.post(
+                    "/tts",
+                    json={"session_id": sid, "question_id": q1["question"]["id"]},
+                    headers={"X-CSRF-Token": csrf_iv},
+                )
+                self.assertEqual(tts_r.status_code, 200)
+                mock_tts.assert_called_once_with(q1["question"]["text"])
+
+            # Answer Q1 cleanly -> triggers LLM evaluation + follow-up generation for Q2
+            ans1 = self.client_a.post(
+                "/answer",
+                json={
+                    "session_id": sid,
+                    "question_id": q1["question"]["id"],
+                    "answer_text": "A Python virtual environment creates an isolated folder so projects avoid version conflicts between packages.",
+                },
+                headers={"X-CSRF-Token": csrf_iv},
+            )
+            self.assertEqual(ans1.status_code, 200)
+            ev1 = ans1.get_json()["evaluation"]
+            self.assertEqual(ev1["evaluation_source"], "llm")
+            # 0.30*90 + 0.30*80 + 0.20*85 + 0.20*90 = 27 + 24 + 17 + 18 = 86.0
+            self.assertEqual(ev1["overall_score"], 86.0)
+            self.assertIn("requirements.txt", ev1["sample_answer"])
+
+            # Verify Q2 is now the dynamic contextual follow-up!
+            q2 = self.client_a.get(f"/question?session_id={sid}&format=json").get_json()
+            self.assertTrue(q2["question"]["is_followup"])
+            self.assertIn("exact package list", q2["question"]["text"])
+
+            # Answer Q2 with irrelevant text -> receives low score (< 20)
+            ans2 = self.client_a.post(
+                "/answer",
+                json={
+                    "session_id": sid,
+                    "question_id": q2["question"]["id"],
+                    "answer_text": "random off topic bananas and sunny weather today",
+                },
+                headers={"X-CSRF-Token": csrf_iv},
+            )
+            self.assertEqual(ans2.status_code, 200)
+            ev2 = ans2.get_json()["evaluation"]
+            self.assertLess(ev2["overall_score"], 20.0)
+
+            # Complete Q3 (HR question)
+            q3 = self.client_a.get(f"/question?session_id={sid}&format=json").get_json()
+            self.assertEqual(q3["question"]["category"], "HR")
+            ans3 = self.client_a.post(
+                "/answer",
+                json={
+                    "session_id": sid,
+                    "question_id": q3["question"]["id"],
+                    "answer_text": "When our build broke, I owned the mistake, communicated clearly with teammates, and fixed the bug.",
+                },
+                headers={"X-CSRF-Token": csrf_iv},
+            )
+            self.assertTrue(ans3.get_json()["is_completed"])
+
+        # Final results & history must work cleanly for dynamic LLM sessions
+        result_html = self.client_a.get(f"/result/{sid}").get_data(as_text=True)
+        self.assertIn("Overall Weighted Score", result_html)
+        self.assertNotIn(fake_secret_key, result_html)
+        history_html = self.client_a.get("/history").get_data(as_text=True)
+        self.assertIn("Completed Interviews &amp; Previous Results (1)", history_html)
+
+    def test_18_llm_failure_timeout_and_missing_key_fallback(self):
+        from unittest.mock import patch
+        import llm_service
+
+        dash = self._register_login_and_select_career_status(
+            self.client_a, "Kiran Rao", "kiran@example.com", career_status="Fresher"
+        )
+        csrf = _extract_csrf(dash.get_data(as_text=True))
+
+        # Case 1: GEMINI_API_KEY configured, but API times out / errors
+        os.environ["GEMINI_API_KEY"] = "AIzaSyBrokenKey"
+        with patch("llm_service.urllib.request.urlopen", side_effect=TimeoutError("timed out")):
+            start_resp = self.client_a.post(
+                "/start",
+                data={"csrf_token": csrf, "job_role": "Python Developer", "difficulty": "Beginner", "num_questions": "3"},
+                follow_redirects=True,
+            )
+            self.assertEqual(start_resp.status_code, 200)
+            csrf_g = _extract_csrf(start_resp.get_data(as_text=True))
+            iv_html = self.client_a.post(
+                "/confirm-guidelines",
+                data={"csrf_token": csrf_g},
+                follow_redirects=True,
+            ).get_data(as_text=True)
+            csrf_iv = _extract_csrf(iv_html)
+
+            q1 = self.client_a.get("/question?format=json").get_json()
+            self.assertEqual(q1["question"]["source"], "bank")
+            self.assertIn(q1["question"]["id"], QUESTIONS_BY_ID)
+
+            ans_resp = self.client_a.post(
+                "/answer",
+                json={
+                    "session_id": q1["session_id"],
+                    "question_id": q1["question"]["id"],
+                    "answer_text": "In Python, lists are mutable whereas tuples are immutable and cannot change.",
+                },
+                headers={"X-CSRF-Token": csrf_iv},
+            )
+            self.assertEqual(ans_resp.status_code, 200)
+            ev = ans_resp.get_json()["evaluation"]
+            self.assertEqual(ev["evaluation_source"], "rule_based")
+            self.assertEqual(ev["sample_answer"], "")
+            self.assertGreater(ev["overall_score"], 0.0)
+
+    def test_19_feedback_loading_states_and_non_zero_short_meaningful_answers(self):
+        # 1. Verify frontend timeout guards, retry handling, duplicate-submit locks, and bfcache recovery
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        interview_js_path = os.path.join(root_dir, "static", "js", "interview.js")
+        main_js_path = os.path.join(root_dir, "static", "js", "main.js")
+        with open(interview_js_path, "r", encoding="utf-8") as fh:
+            interview_js = fh.read()
+        with open(main_js_path, "r", encoding="utf-8") as fh:
+            main_js = fh.read()
+
+        self.assertIn("AbortController", interview_js)
+        self.assertIn("isSubmitting", interview_js)
+        self.assertIn("isLoadingNext", interview_js)
+        self.assertIn("fetchJsonWithTimeout", interview_js)
+        self.assertIn("Preparing Feedback...", interview_js)
+        self.assertIn("pageshow", main_js)
+
+        # 2. Verify meaningful partial/acronym answers never get wiped to 0%
+        q_py = QUESTIONS_BY_ID["py_beg_1"]
+        q_java = QUESTIONS_BY_ID["java_beg_2"]
+        q_da = QUESTIONS_BY_ID["da_int_3"]
+
+        uncertain_but_real = evaluate_answer(
+            q_py, "I am not sure of all details, but lists are mutable."
+        )
+        self.assertGreater(uncertain_but_real["overall_score"], 15.0, uncertain_but_real)
+        self.assertIn("Mutability difference", uncertain_but_real["covered_concepts"])
+
+        acronym_answer = evaluate_answer(q_java, "JDK JRE JVM HTML CSS SQL")
+        self.assertGreater(acronym_answer["overall_score"], 10.0, acronym_answer)
+
+        concise_correct = evaluate_answer(
+            q_py, "Lists can be modified using square brackets while tuples stay fixed."
+        )
+        self.assertGreaterEqual(concise_correct["overall_score"], 40.0, concise_correct)
+
+        concise_da = evaluate_answer(
+            q_da,
+            "Correlation means two things move together, while causation means one thing actually causes the other.",
+        )
+        self.assertGreater(concise_da["overall_score"], 25.0, concise_da)
+
+        # Genuine non-answers and gibberish remain near 0%
+        self.assertEqual(evaluate_answer(q_py, "I don't know.")["overall_score"], 0.0)
+        self.assertLessEqual(evaluate_answer(q_py, "xyz qwrty zxcvb mnbvc qwfp")["overall_score"], 5.0)
+
+        # Plural silent-e nouns ("values") still stem cleanly, and reversed shallow/deep claims stay <= 40%
+        q_eq = QUESTIONS_BY_ID["py_beg_4"]
+        eq_res = evaluate_answer(
+            q_eq,
+            "The == operator checks if values match, while is checks if both variables point to the same object.",
+        )
+        self.assertIn("Value equality (==)", eq_res["covered_concepts"])
+        self.assertGreaterEqual(eq_res["overall_score"], 45.0, eq_res)
+
+        q_copy = QUESTIONS_BY_ID["py_adv_4"]
+        reversed_copy = evaluate_answer(
+            q_copy,
+            "A shallow copy clones nested objects independently, while a deep copy only copies one reference.",
+        )
+        self.assertLessEqual(reversed_copy["overall_score"], 40.0, reversed_copy)
+
+    def test_20_question_uniqueness_paraphrase_blocking_skills_and_cross_session(self):
+        from unittest.mock import patch
+        import json as _json
+        import llm_service
+        from questions import are_questions_similar
+
+        # 1. Semantic similarity catches paraphrased questions while allowing distinct topics
+        self.assertTrue(
+            are_questions_similar(
+                "What is the difference between a list and a tuple in Python?",
+                "How do Python lists and tuples differ from each other?",
+            )
+        )
+        self.assertFalse(
+            are_questions_similar(
+                "What is the difference between a list and a tuple in Python?",
+                "How does a Python dictionary store data using hashing?",
+            )
+        )
+
+        # 2. All active professions generate 10 unique questions across every difficulty with zero repeats
+        for role in JOB_ROLES:
+            if role == "Other":
+                continue
+            for diff in DIFFICULTY_LEVELS:
+                picked = select_questions_for_interview(role, diff, 10)
+                self.assertEqual(len(picked), 10, f"Short bank for {role}/{diff}")
+                self.assertEqual(len({q["id"] for q in picked}), 10)
+                for i in range(len(picked)):
+                    for j in range(i + 1, len(picked)):
+                        self.assertFalse(
+                            are_questions_similar(picked[i]["text"], picked[j]["text"]),
+                            f"Near duplicate within {role}/{diff}: {picked[i]['id']} vs {picked[j]['id']}",
+                        )
+
+        # 3. Skill matching prioritizes relevant skill topics
+        skill_picked = select_questions_for_interview(
+            "Data Analyst", "Advanced", 3, skills="ELT, warehouse, Simpson"
+        )
+        skill_ids = {q["id"] for q in skill_picked}
+        self.assertTrue("da_adv_5" in skill_ids or "da_adv_6" in skill_ids, skill_ids)
+
+        # 4. Consecutive interviews for the same user & role do not repeat previous completed questions
+        dash = self._register_login_and_select_career_status(
+            self.client_a, "Rohan Mehta", "rohan@example.com", career_status="Job Seeker"
+        )
+        csrf = _extract_csrf(dash.get_data(as_text=True))
+
+        def _run_5q_session(csrf_tok):
+            start_r = self.client_a.post(
+                "/start",
+                data={"csrf_token": csrf_tok, "job_role": "Python Developer", "difficulty": "Beginner", "num_questions": "5"},
+                follow_redirects=True,
+            )
+            csrf_g = _extract_csrf(start_r.get_data(as_text=True))
+            iv_html = self.client_a.post(
+                "/confirm-guidelines",
+                data={"csrf_token": csrf_g},
+                follow_redirects=True,
+            ).get_data(as_text=True)
+            csrf_iv = _extract_csrf(iv_html)
+            asked = []
+            for _ in range(5):
+                qd = self.client_a.get("/question?format=json").get_json()
+                asked.append(qd["question"]["id"])
+                self.client_a.post(
+                    "/answer",
+                    json={
+                        "session_id": qd["session_id"],
+                        "question_id": qd["question"]["id"],
+                        "answer_text": "Lists are mutable whereas tuples stay fixed, and sets allow fast lookup.",
+                    },
+                    headers={"X-CSRF-Token": csrf_iv},
+                )
+            return asked
+
+        first_session_qids = _run_5q_session(csrf)
+        second_session_qids = _run_5q_session(csrf)
+        self.assertEqual(len(set(first_session_qids)), 5)
+        self.assertEqual(len(set(second_session_qids)), 5)
+        self.assertEqual(
+            set(first_session_qids) & set(second_session_qids),
+            set(),
+            f"Repeated questions across interviews: {first_session_qids} vs {second_session_qids}",
+        )
+
+        # 5. LLM generator rejects paraphrased duplicates and automatically requests replacements
+        class _FakeResp:
+            def __init__(self, payload):
+                self._raw = _json.dumps({
+                    "candidates": [{"content": {"parts": [{"text": _json.dumps(payload)}]}}]
+                }).encode("utf-8")
+
+            def read(self):
+                return self._raw
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        call_count = 0
+
+        def _fake_urlopen(req, timeout=10):
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                return _FakeResp({
+                    "questions": [
+                        {"category": "Technical", "text": "What is the difference between a list and a tuple in Python?", "topic_keywords": ["list", "tuple", "mutability"], "concepts": [{"label": "Mutability", "terms": ["mutable", "immutable"]}], "ideal_hint": "Lists change."},
+                        {"category": "Technical", "text": "How do Python lists and tuples differ from each other?", "topic_keywords": ["list", "tuple", "difference"], "concepts": [{"label": "Mutability", "terms": ["mutable", "immutable"]}], "ideal_hint": "Lists change."},
+                        {"category": "HR", "text": "How do you prioritize bugs before a release deadline?", "topic_keywords": ["bugs", "priority", "deadline"], "concepts": [{"label": "Triage", "terms": ["severity", "impact"]}], "ideal_hint": "Focus on impact."},
+                    ]
+                })
+            return _FakeResp({
+                "questions": [
+                    {"category": "Technical", "text": "How do Python generators yield values lazily without storing everything in memory?", "topic_keywords": ["generator", "yield", "memory"], "concepts": [{"label": "Lazy iteration", "terms": ["yield", "lazy"]}], "ideal_hint": "Use yield."},
+                ]
+            })
+
+        os.environ["GEMINI_API_KEY"] = "AIzaSyFakeKeyForDupTest"
+        with patch("llm_service.urllib.request.urlopen", side_effect=_fake_urlopen):
+            generated = llm_service.generate_interview_questions("Python Developer", "Intermediate", 3)
+            self.assertGreaterEqual(call_count, 2, "Expected automatic replacement retry after duplicate removal")
+            self.assertEqual(len(generated), 3)
+            gen_texts = [q["text"] for q in generated]
+            self.assertTrue(any("generators yield" in t for t in gen_texts), gen_texts)
+            self.assertEqual(sum(1 for t in gen_texts if "list" in t and "tuple" in t), 1, gen_texts)
 
 
 if __name__ == "__main__":

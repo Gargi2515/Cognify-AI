@@ -9,6 +9,7 @@ from datetime import timedelta
 from functools import wraps
 from typing import Any
 
+from dotenv import load_dotenv
 from flask import (
     Flask,
     Response,
@@ -26,6 +27,13 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import database
 from evaluator import evaluate_answer
+from llm_service import (
+    LLMUnavailableError,
+    evaluate_answer_with_llm,
+    generate_followup_question,
+    generate_interview_questions,
+    is_llm_configured,
+)
 from questions import (
     CAREER_STATUS_NAMES,
     CAREER_STATUSES,
@@ -33,6 +41,7 @@ from questions import (
     JOB_ROLES,
     PROFESSIONS,
     QUESTION_COUNTS,
+    are_questions_similar,
     get_question_by_id,
     select_questions_for_interview,
 )
@@ -45,6 +54,7 @@ from voice_tts import (
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(BASE_DIR, ".env"))
 SECRET_FILE = os.path.join(BASE_DIR, "database", ".secret_key")
 EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 
@@ -350,10 +360,12 @@ def create_app() -> Flask:
             job_role = (payload.get("job_role") or g.user.get("profession") or "").strip()
             difficulty = (payload.get("difficulty") or "").strip()
             raw_count = payload.get("num_questions")
+            raw_skills = payload.get("skills")
         else:
             job_role = (request.form.get("job_role") or g.user.get("profession") or "").strip()
             difficulty = (request.form.get("difficulty") or "").strip()
             raw_count = request.form.get("num_questions")
+            raw_skills = request.form.get("skills")
 
         try:
             num_questions = int(raw_count)
@@ -381,7 +393,58 @@ def create_app() -> Flask:
             flash(msg, "error")
             return redirect(url_for("dashboard"))
 
-        selected = select_questions_for_interview(job_role, difficulty, num_questions)
+        prev_ids, prev_texts = database.get_user_previously_asked_questions(user_id, job_role=job_role)
+
+        selected: list[dict[str, Any]] = []
+        if is_llm_configured():
+            try:
+                llm_candidates = generate_interview_questions(
+                    job_role,
+                    difficulty,
+                    num_questions,
+                    exclude_texts=prev_texts,
+                    skills=raw_skills,
+                )
+                for cand in llm_candidates:
+                    if not any(
+                        are_questions_similar(
+                            cand["text"],
+                            ex["text"],
+                            cand.get("topic_keywords"),
+                            ex.get("topic_keywords"),
+                        )
+                        for ex in selected
+                    ):
+                        selected.append(cand)
+                    if len(selected) >= num_questions:
+                        break
+            except LLMUnavailableError:
+                selected = []
+
+        if len(selected) < num_questions:
+            combined_exclude_texts = prev_texts + [q["text"] for q in selected]
+            fallback_pool = select_questions_for_interview(
+                job_role,
+                difficulty,
+                num_questions,
+                exclude_ids=prev_ids,
+                exclude_texts=combined_exclude_texts,
+                skills=raw_skills,
+            )
+            for fq in fallback_pool:
+                if not any(
+                    are_questions_similar(
+                        fq["text"],
+                        ex["text"],
+                        fq.get("topic_keywords"),
+                        ex.get("topic_keywords"),
+                    )
+                    for ex in selected
+                ):
+                    selected.append({**fq, "source": fq.get("source", "bank")})
+                if len(selected) >= num_questions:
+                    break
+
         if not selected:
             msg = "No interview questions found for the chosen profession."
             if _wants_json():
@@ -396,6 +459,7 @@ def create_app() -> Flask:
                 job_role=job_role,
                 difficulty=difficulty,
                 question_ids=question_ids,
+                questions_data=selected,
             )
         except sqlite3.Error:
             msg = "Could not start the interview session due to a database error."
@@ -412,6 +476,30 @@ def create_app() -> Flask:
                 "redirect_url": url_for("get_question", session_id=session_id),
             })
         return redirect(url_for("get_question", session_id=session_id))
+
+    def _resolve_session_question(
+        interview: dict[str, Any],
+        *,
+        index: int | None = None,
+        question_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        q_data = interview.get("questions_data")
+        if isinstance(q_data, list):
+            if question_id is not None:
+                for q in q_data:
+                    if isinstance(q, dict) and q.get("id") == question_id:
+                        return q
+            if index is not None and 0 <= index < len(q_data):
+                item = q_data[index]
+                if isinstance(item, dict):
+                    return item
+
+        target_qid = question_id
+        if target_qid is None and index is not None:
+            qids = interview.get("question_ids") or []
+            if 0 <= index < len(qids):
+                target_qid = qids[index]
+        return get_question_by_id(target_qid) if target_qid else None
 
     def _resolve_user_session(requested_id: Any) -> dict[str, Any] | None:
         user_id = g.user["id"]
@@ -505,7 +593,7 @@ def create_app() -> Flask:
             return render_template("interview.html", interview=guidelines_context, show_guidelines=True)
 
         current_qid = question_ids[current_index]
-        question = get_question_by_id(current_qid)
+        question = _resolve_session_question(interview, index=current_index, question_id=current_qid)
         if not question:
             if _wants_json():
                 return jsonify({"error": "Question data could not be loaded."}), 500
@@ -524,6 +612,9 @@ def create_app() -> Flask:
                 "text": question["text"],
                 "difficulty": question["difficulty"],
                 "role": question["role"],
+                "category": question.get("category", "Technical"),
+                "is_followup": bool(question.get("is_followup", False)),
+                "source": question.get("source", "bank"),
             },
         }
 
@@ -578,11 +669,21 @@ def create_app() -> Flask:
         if len(answer_text) > 8000:
             answer_text = answer_text[:8000]
 
-        question = get_question_by_id(expected_qid)
+        question = _resolve_session_question(interview, index=current_index, question_id=expected_qid)
         if not question:
             return jsonify({"error": "Question could not be found."}), 500
 
-        evaluation = evaluate_answer(question, answer_text)
+        if is_llm_configured():
+            try:
+                evaluation = evaluate_answer_with_llm(question, answer_text)
+            except LLMUnavailableError:
+                evaluation = evaluate_answer(question, answer_text)
+                evaluation.setdefault("sample_answer", "")
+                evaluation.setdefault("evaluation_source", "rule_based")
+        else:
+            evaluation = evaluate_answer(question, answer_text)
+            evaluation.setdefault("sample_answer", "")
+            evaluation.setdefault("evaluation_source", "rule_based")
 
         try:
             progress = database.save_interview_answer(
@@ -599,6 +700,36 @@ def create_app() -> Flask:
             return jsonify({"error": "Unauthorized interview session access."}), 403
         except sqlite3.Error:
             return jsonify({"error": "Database error while saving your answer. Please try again."}), 500
+
+        # Dynamically adapt the next question into a contextual follow-up when appropriate
+        next_slot = current_index + 1
+        if (
+            not progress["is_completed"]
+            and next_slot < len(question_ids)
+            and is_llm_configured()
+            and not question.get("is_followup")
+            and current_index % 2 == 0
+            and evaluation.get("word_count", 0) >= 6
+        ):
+            existing_q_data = interview.get("questions_data") or []
+            session_texts = [
+                q.get("text", "") for q in existing_q_data if isinstance(q, dict) and q.get("text")
+            ] or [question["text"]]
+            _, hist_texts = database.get_user_previously_asked_questions(
+                user_id, job_role=interview["job_role"], limit=30
+            )
+            asked_texts = list(dict.fromkeys(session_texts + hist_texts))
+            followup_q = generate_followup_question(
+                job_role=interview["job_role"],
+                difficulty=interview["difficulty"],
+                previous_question=question,
+                previous_answer=answer_text,
+                already_asked_texts=asked_texts,
+            )
+            if followup_q and not any(
+                are_questions_similar(followup_q["text"], t) for t in asked_texts
+            ):
+                database.update_session_slot_question(session_id, user_id, next_slot, followup_q)
 
         return jsonify({
             "session_id": session_id,
@@ -633,7 +764,7 @@ def create_app() -> Flask:
         if question_id not in interview["question_ids"]:
             return jsonify({"error": "Question is not part of this interview session."}), 400
 
-        question = get_question_by_id(question_id)
+        question = _resolve_session_question(interview, question_id=question_id)
         if not question:
             return jsonify({"error": "Question not found."}), 404
 
