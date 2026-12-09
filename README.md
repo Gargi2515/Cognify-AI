@@ -21,8 +21,8 @@ ai-mock-interviewer/
 ├── database.py             # SQLite schema initialization and user-scoped queries
 ├── evaluator.py            # Weighted rubric scoring and concise feedback engine
 ├── questions.py            # Role-based question bank and rubric concepts
-├── voice_tts.py            # Indian English neural TTS (edge-tts) with caching
-├── requirements.txt        # Python dependencies (Flask, edge-tts)
+├── voice_tts.py            # Indian English neural TTS  with caching
+├── requirements.txt        # Python dependencies (Flask)
 ├── .env.example            # Environment variable placeholders
 ├── .gitignore              # Excludes .venv, secrets, local DB, and caches
 ├── templates/              # Jinja2 HTML templates (and shared logo partial)
