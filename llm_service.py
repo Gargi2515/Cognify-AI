@@ -12,7 +12,7 @@ from typing import Any, Optional
 from dotenv import load_dotenv
 
 from evaluator import WEIGHTS, evaluate_answer as rule_based_evaluate
-from questions import are_questions_similar
+from questions import are_questions_similar, is_followup_duplicate
 
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
@@ -359,7 +359,7 @@ def generate_followup_question(
     existing_keys = {_normalize_question_key(q) for q in already_asked_texts}
     if new_key in existing_keys:
         return None
-    if any(are_questions_similar(rec["text"], existing) for existing in already_asked_texts):
+    if any(is_followup_duplicate(rec["text"], existing) for existing in already_asked_texts):
         return None
     return rec
 

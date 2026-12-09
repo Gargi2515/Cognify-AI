@@ -1610,6 +1610,58 @@ class AIInterviewPlatformTests(unittest.TestCase):
             self.assertTrue(any("generators yield" in t for t in gen_texts), gen_texts)
             self.assertEqual(sum(1 for t in gen_texts if "list" in t and "tuple" in t), 1, gen_texts)
 
+        # 6. Follow-up duplicate checker allows contextual keyword extension while rejecting real repeats
+        from questions import is_followup_duplicate
+
+        q_parent = "What is the difference between a list and a tuple in Python?"
+        q_dict = "How does a Python dictionary store data? Why is finding a value by its key usually so fast?"
+        valid_followup_text = (
+            "That's a great point about tuples being usable as dictionary keys! "
+            "Can you explain why a list cannot be used as a dictionary key?"
+        )
+        paraphrase_followup_text = "How do Python lists and tuples differ from each other?"
+        minimal_reword_text = "Briefly explain Python lists and tuples?"
+        repeated_other_text = "Explain how a Python dictionary stores keys and values?"
+
+        self.assertFalse(is_followup_duplicate(valid_followup_text, q_parent))
+        self.assertTrue(is_followup_duplicate(paraphrase_followup_text, q_parent))
+        self.assertTrue(is_followup_duplicate(minimal_reword_text, q_parent))
+        self.assertTrue(is_followup_duplicate(repeated_other_text, q_dict))
+
+        prev_q_obj = {"id": "py_beg_1", "role": "Python Developer", "difficulty": "Beginner", "category": "Technical", "text": q_parent}
+        valid_ans = "Lists are mutable using square brackets, while tuples are immutable and can be dictionary keys."
+
+        with patch(
+            "llm_service.urllib.request.urlopen",
+            return_value=_FakeResp({
+                "category": "Technical",
+                "text": valid_followup_text,
+                "topic_keywords": ["dictionary keys", "hashable", "mutability"],
+                "concepts": [{"label": "Hashability", "terms": ["hashable", "immutable"]}],
+                "ideal_hint": "Dictionary keys must be immutable and hashable.",
+            }),
+        ):
+            fu_accepted = llm_service.generate_followup_question(
+                "Python Developer", "Beginner", prev_q_obj, valid_ans, [q_parent, q_dict]
+            )
+            self.assertIsNotNone(fu_accepted)
+            self.assertEqual(fu_accepted["text"], valid_followup_text)
+
+        with patch(
+            "llm_service.urllib.request.urlopen",
+            return_value=_FakeResp({
+                "category": "Technical",
+                "text": paraphrase_followup_text,
+                "topic_keywords": ["list", "tuple", "difference"],
+                "concepts": [{"label": "Mutability", "terms": ["mutable", "immutable"]}],
+                "ideal_hint": "Lists change and tuples stay fixed.",
+            }),
+        ):
+            fu_rejected = llm_service.generate_followup_question(
+                "Python Developer", "Beginner", prev_q_obj, valid_ans, [q_parent, q_dict]
+            )
+            self.assertIsNone(fu_rejected)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

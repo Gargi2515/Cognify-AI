@@ -2685,7 +2685,7 @@ def are_questions_similar(
 
     if len(shared) >= 3 and (jaccard >= 0.48 or containment >= 0.68):
         return True
-    if len(shared) == 2 and min_count <= 3 and containment >= 0.66:
+    if len(shared) == 2 and min_count <= 3 and containment >= 0.66 and jaccard >= 0.50:
         return True
 
     if keywords_a and keywords_b:
@@ -2696,6 +2696,42 @@ def are_questions_similar(
             kw_min = min(len(kw_a), len(kw_b))
             if len(kw_shared) >= 3 and len(kw_shared) / max(kw_min, 1) >= 0.70 and len(shared) >= 2:
                 return True
+
+    return False
+
+
+def is_followup_duplicate(followup_text: str, existing_text: str) -> bool:
+    """
+    Check whether a contextual follow-up repeats or merely rewords an existing question,
+    while allowing valid follow-ups that reference the same subject keywords to probe deeper.
+    """
+    norm_f = re.sub(r"[^a-z0-9]+", " ", (followup_text or "").lower()).strip()
+    norm_e = re.sub(r"[^a-z0-9]+", " ", (existing_text or "").lower()).strip()
+    if not norm_f or not norm_e:
+        return False
+    if norm_f == norm_e:
+        return True
+
+    tokens_f = normalize_question_tokens(followup_text)
+    tokens_e = normalize_question_tokens(existing_text)
+    if not tokens_f or not tokens_e:
+        return False
+
+    shared = tokens_f & tokens_e
+    if not shared:
+        return False
+
+    jaccard = len(shared) / max(len(tokens_f | tokens_e), 1)
+    containment = len(shared) / max(min(len(tokens_f), len(tokens_e)), 1)
+    novel_tokens = tokens_f - tokens_e
+
+    # Same question asked again with mostly the same words
+    if jaccard >= 0.55:
+        return True
+
+    # Follow-up is essentially a subset / minor rewording adding at most 1 new concept word
+    if len(shared) >= 2 and len(novel_tokens) <= 1 and containment >= 0.75:
+        return True
 
     return False
 

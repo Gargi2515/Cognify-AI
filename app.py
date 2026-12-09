@@ -43,6 +43,7 @@ from questions import (
     QUESTION_COUNTS,
     are_questions_similar,
     get_question_by_id,
+    is_followup_duplicate,
     select_questions_for_interview,
 )
 from voice_tts import (
@@ -727,7 +728,7 @@ def create_app() -> Flask:
                 already_asked_texts=asked_texts,
             )
             if followup_q and not any(
-                are_questions_similar(followup_q["text"], t) for t in asked_texts
+                is_followup_duplicate(followup_q["text"], t) for t in asked_texts
             ):
                 database.update_session_slot_question(session_id, user_id, next_slot, followup_q)
 
