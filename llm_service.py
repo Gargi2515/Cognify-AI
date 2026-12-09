@@ -9,10 +9,14 @@ import urllib.request
 import uuid
 from typing import Any, Optional
 
+from dotenv import load_dotenv
+
 from evaluator import WEIGHTS, evaluate_answer as rule_based_evaluate
 from questions import are_questions_similar
 
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 DEFAULT_TIMEOUT_SECONDS = 10
 

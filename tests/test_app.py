@@ -1166,7 +1166,7 @@ class AIInterviewPlatformTests(unittest.TestCase):
         self.assertEqual(llm_service.map_difficulty_for_llm("Intermediate"), "Medium")
         self.assertEqual(llm_service.map_difficulty_for_llm("Advanced"), "Hard")
 
-        fake_secret_key = "AIzaSyTestSecretShouldNeverLeakToClient"
+        fake_secret_key = "test-mock-gemini-key-should-never-leak"
         os.environ["GEMINI_API_KEY"] = fake_secret_key
         self.assertTrue(llm_service.is_llm_configured())
 
@@ -1383,7 +1383,7 @@ class AIInterviewPlatformTests(unittest.TestCase):
         csrf = _extract_csrf(dash.get_data(as_text=True))
 
         # Case 1: GEMINI_API_KEY configured, but API times out / errors
-        os.environ["GEMINI_API_KEY"] = "AIzaSyBrokenKey"
+        os.environ["GEMINI_API_KEY"] = "test-broken-gemini-key"
         with patch("llm_service.urllib.request.urlopen", side_effect=TimeoutError("timed out")):
             start_resp = self.client_a.post(
                 "/start",
@@ -1601,7 +1601,7 @@ class AIInterviewPlatformTests(unittest.TestCase):
                 ]
             })
 
-        os.environ["GEMINI_API_KEY"] = "AIzaSyFakeKeyForDupTest"
+        os.environ["GEMINI_API_KEY"] = "test-dup-mock-gemini-key"
         with patch("llm_service.urllib.request.urlopen", side_effect=_fake_urlopen):
             generated = llm_service.generate_interview_questions("Python Developer", "Intermediate", 3)
             self.assertGreaterEqual(call_count, 2, "Expected automatic replacement retry after duplicate removal")
