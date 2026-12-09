@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+
+{% block title %}Profile & Settings — AI Interview Platform{% endblock %}
+
+{% block content %}
+<section class="dashboard-hero">
+    <div class="container dashboard-hero-inner">
+        <div>
+            <span class="eyebrow-light">Account Preferences</span>
+            <h1>Profile &amp; Settings</h1>
+            <p>Manage your account details, current career status, and optional default interview profession.</p>
+        </div>
+        <div class="dashboard-hero-actions">
+            <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light">Back to Dashboard</a>
+        </div>
+    </div>
+</section>
+
+<section class="section-compact">
+    <div class="container settings-grid">
+        <div class="panel-card">
+            <div class="panel-header">
+                <div>
+                    <span class="eyebrow">Update Preferences</span>
+                    <h2>Profile &amp; Career Status</h2>
+                </div>
+            </div>
+
+            <form action="{{ url_for('settings') }}" method="POST" id="settingsForm">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                <div class="form-group">
+                    <label for="full_name">Full Name</label>
+                    <input
+                        type="text"
+                        id="full_name"
+                        name="full_name"
+                        value="{{ current_user.full_name }}"
+                        required
+                        minlength="2"
+                        maxlength="80"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="career_status">Career Status</label>
+                    <select id="career_status" name="career_status" required>
+                        {% for status in career_statuses %}
+                            <option value="{{ status.name }}" {% if current_user.career_status == status.name %}selected{% endif %}>
+                                {{ status.name }} — {{ status.description }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="profession">Default Interview Profession / Role (Optional)</label>
+                    <select id="profession" name="profession">
+                        <option value="">Select in Interview Setup each time</option>
+                        {% for role in job_roles %}
+                            <option value="{{ role }}" {% if current_user.profession == role %}selected{% endif %}>{{ role }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-gradient btn-lg">Save Changes</button>
+            </form>
+        </div>
+
+        <aside class="panel-card">
+            <div class="panel-header">
+                <div>
+                    <span class="eyebrow">Account Overview</span>
+                    <h2>Profile Details</h2>
+                </div>
+            </div>
+
+            <div class="profile-summary-list">
+                <div class="profile-summary-row">
+                    <span>Email Address</span>
+                    <strong>{{ current_user.email }}</strong>
+                </div>
+                <div class="profile-summary-row">
+                    <span>Career Status</span>
+                    <strong>{{ current_user.career_status or 'Not selected' }}</strong>
+                </div>
+                <div class="profile-summary-row">
+                    <span>Default Interview Role</span>
+                    <strong>{{ current_user.profession or 'Selected per interview' }}</strong>
+                </div>
+                <div class="profile-summary-row">
+                    <span>Account Created</span>
+                    <strong>{{ current_user.created_at }}</strong>
+                </div>
+            </div>
+
+            <hr class="divider">
+            <a href="{{ url_for('select_career_status') }}" class="btn btn-outline-dark btn-block">Open Career Status Card Picker</a>
+        </aside>
+    </div>
+</section>
+{% endblock %}

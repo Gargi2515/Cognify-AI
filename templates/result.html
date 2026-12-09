@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+
+{% block title %}
+    {% if interview %}Interview Results — {{ interview.job_role }} | COGNIFY AI{% else %}Interview Results | COGNIFY AI{% endif %}
+{% endblock %}
+
+{% block content %}
+{% if not interview %}
+<section class="dashboard-hero">
+    <div class="container dashboard-hero-inner">
+        <div>
+            <span class="eyebrow-light">Performance Statistics</span>
+            <h1>Interview Results</h1>
+            <p>Your personal performance summary and interview analytics appear here once you complete an interview.</p>
+        </div>
+        <div class="dashboard-hero-actions">
+            <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light">Return to Dashboard</a>
+        </div>
+    </div>
+</section>
+
+<section class="section-compact">
+    <div class="container">
+        <div class="panel-card">
+            <div class="empty-state">
+                <h3>No Completed Interviews Yet</h3>
+                <p>Complete your first interview to view your performance statistics.</p>
+                <a href="{{ url_for('dashboard') }}#setupInterview" class="btn btn-gradient btn-lg">Start First Interview</a>
+            </div>
+        </div>
+    </div>
+</section>
+{% else %}
+<section class="dashboard-hero">
+    <div class="container dashboard-hero-inner">
+        <div>
+            <div class="interview-badges">
+                <span class="tag tag-cyan">{{ interview.job_role }}</span>
+                <span class="tag tag-purple">{{ interview.difficulty }}</span>
+                <span class="tag tag-light">
+                    {% if interview.practice_mode == 'Voice' %}&#127897;&#65039; Voice Practice{% elif interview.practice_mode == 'Text' %}&#9000;&#65039; Text Practice{% else %}Mixed (Voice &amp; Text){% endif %}
+                </span>
+                <span class="tag tag-light">{{ performance_label }}</span>
+            </div>
+            <h1>Interview Performance Report</h1>
+            <p>{{ performance_summary }}</p>
+        </div>
+    </div>
+</section>
+
+<section class="section-compact">
+    <div class="container">
+        <!-- Personal Performance Statistics (Shown Only After Completed Interview Submission) -->
+        {% if interview.status == 'completed' and stats.completed_count > 0 %}
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <span class="stat-label">Completed Interviews</span>
+                    <strong class="stat-value">{{ stats.completed_count }}</strong>
+                    <span class="stat-sub">Finished practice sessions</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Average Performance Score</span>
+                    <strong class="stat-value">{{ stats.avg_score }}%</strong>
+                    <span class="stat-sub">Across completed interviews</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Best Score</span>
+                    <strong class="stat-value">{{ stats.best_score }}%</strong>
+                    <span class="stat-sub">Personal highest score</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Total Sessions</span>
+                    <strong class="stat-value">{{ stats.total_sessions }}</strong>
+                    <span class="stat-sub">Private to your account</span>
+                </div>
+            </div>
+        {% else %}
+            <div class="panel-card" style="margin-bottom: 24px;">
+                <div class="empty-state">
+                    <h3>Interview Not Yet Completed</h3>
+                    <p>Complete your first interview to view your performance statistics.</p>
+                    <a href="{{ url_for('get_question', session_id=interview.id) }}" class="btn btn-gradient">Resume Interview</a>
+                </div>
+            </div>
+        {% endif %}
+
+        <!-- Overall Performance Overview Grid -->
+        <div class="results-overview-grid">
+            <div class="panel-card score-ring-card">
+                {% set radius = 58 %}
+                {% set circumference = 364.42 %}
+                {% set offset = circumference - (circumference * (overall_weighted_score / 100.0)) %}
+                <div class="score-ring-wrap">
+                    <svg class="score-ring" width="150" height="150" viewBox="0 0 150 150" aria-label="Overall performance score {{ overall_weighted_score }} percent">
+                        <defs>
+                            <linearGradient id="scoreRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#7952D6"/>
+                                <stop offset="100%" stop-color="#A9D6F5"/>
+                            </linearGradient>
+                        </defs>
+                        <circle cx="75" cy="75" r="{{ radius }}" stroke="#DCEBFA" stroke-width="12" fill="none"/>
+                        <circle cx="75" cy="75" r="{{ radius }}" stroke="url(#scoreRingGrad)" stroke-width="12" fill="none"
+                                stroke-linecap="round"
+                                stroke-dasharray="{{ circumference }}"
+                                stroke-dashoffset="{{ offset|round(2) }}"
+                                transform="rotate(-90 75 75)"/>
+                    </svg>
+                    <div class="score-ring-center">
+                        <strong>{{ overall_weighted_score }}%</strong>
+                        <span>Overall Score</span>
+                    </div>
+                </div>
+                <div class="score-ring-meta">
+                    <h3>Overall Performance Score</h3>
+                    <p>{{ performance_label }} &middot; {{ answered_count }} of {{ interview.num_questions }} questions</p>
+                    <small>{{ interview.completed_at or interview.created_at }}</small>
+                </div>
+            </div>
+
+            <!-- Supported Evaluation Criteria Breakdown -->
+            <div class="panel-card">
+                <div class="panel-header">
+                    <div>
+                        <span class="eyebrow">Rubric Breakdown</span>
+                        <h2>Evaluation Criteria Averages</h2>
+                    </div>
+                    <span class="badge-soft">Total Weight: 100%</span>
+                </div>
+                <div class="criteria-bars-vertical">
+                    <div class="bar-row">
+                        <div class="bar-label"><span>Relevance (30%)</span><strong>{{ rubric_breakdown.relevance }}%</strong></div>
+                        <div class="criterion-bar" role="progressbar" aria-label="Relevance" aria-valuenow="{{ rubric_breakdown.relevance }}" aria-valuemin="0" aria-valuemax="100"><div style="width: {{ rubric_breakdown.relevance }}%"></div></div>
+                    </div>
+                    <div class="bar-row">
+                        <div class="bar-label"><span>Coverage (30%)</span><strong>{{ rubric_breakdown.coverage }}%</strong></div>
+                        <div class="criterion-bar" role="progressbar" aria-label="Coverage" aria-valuenow="{{ rubric_breakdown.coverage }}" aria-valuemin="0" aria-valuemax="100"><div style="width: {{ rubric_breakdown.coverage }}%"></div></div>
+                    </div>
+                    <div class="bar-row">
+                        <div class="bar-label"><span>Structure (20%)</span><strong>{{ rubric_breakdown.structure }}%</strong></div>
+                        <div class="criterion-bar" role="progressbar" aria-label="Structure" aria-valuenow="{{ rubric_breakdown.structure }}" aria-valuemin="0" aria-valuemax="100"><div style="width: {{ rubric_breakdown.structure }}%"></div></div>
+                    </div>
+                    <div class="bar-row">
+                        <div class="bar-label"><span>Clarity (20%)</span><strong>{{ rubric_breakdown.clarity }}%</strong></div>
+                        <div class="criterion-bar" role="progressbar" aria-label="Clarity" aria-valuenow="{{ rubric_breakdown.clarity }}" aria-valuemin="0" aria-valuemax="100"><div style="width: {{ rubric_breakdown.clarity }}%"></div></div>
+                    </div>
+                </div>
+                <div class="rubric-weighted-total">
+                    <span class="rubric-total-label">Overall Weighted Score</span>
+                    <strong class="rubric-total-value" id="overallWeightedScore">{{ overall_weighted_score }}%</strong>
+                </div>
+            </div>
+        </div>
+
+        <!-- Aggregated Strengths, Weaknesses & Suggestions -->
+        <div class="cards-grid cards-3 results-insights-grid">
+            <div class="panel-card insight-card insight-good">
+                <span class="eyebrow">Strengths</span>
+                <h3>What You Did Well</h3>
+                <ul>
+                    {% for item in strengths %}
+                        <li>{{ item }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+
+            <div class="panel-card insight-card insight-warn">
+                <span class="eyebrow">Weaknesses</span>
+                <h3>Areas to Improve</h3>
+                <ul>
+                    {% for item in weaknesses %}
+                        <li>{{ item }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+
+            <div class="panel-card insight-card insight-tip">
+                <span class="eyebrow">Next Steps</span>
+                <h3>Suggestions for Improvement</h3>
+                <ul>
+                    {% for item in suggestions %}
+                        <li>{{ item }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+
+        <!-- Bottom Action Bar -->
+        <div class="results-footer-actions">
+            <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light btn-lg">Return to Dashboard</a>
+        </div>
+    </div>
+</section>
+{% endif %}
+{% endblock %}

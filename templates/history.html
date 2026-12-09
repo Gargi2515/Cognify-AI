@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+
+{% block title %}Interview History — COGNIFY AI{% endblock %}
+
+{% block content %}
+<section class="dashboard-hero">
+    <div class="container dashboard-hero-inner">
+        <div>
+            <span class="eyebrow-light">Personal Archive</span>
+            <h1>{{ current_user.full_name }}'s Interview History</h1>
+            <p>All unfinished interviews, completed sessions, and previous results are stored privately under your account.</p>
+        </div>
+        <div class="dashboard-hero-actions">
+            <a href="{{ url_for('dashboard') }}#setupInterview" class="btn btn-gradient">Start New Interview</a>
+            <a href="{{ url_for('dashboard') }}" class="btn btn-outline-light">Back to Dashboard</a>
+        </div>
+    </div>
+</section>
+
+<section class="section-compact">
+    <div class="container">
+        <div class="panel-card" style="margin-bottom: 24px;">
+            <div class="panel-header history-header">
+                <div>
+                    <span class="eyebrow" id="historyTotalCount">Sessions ({{ sessions|length }})</span>
+                    <h2>Unfinished &amp; Completed Interviews</h2>
+                </div>
+                <form action="{{ url_for('history') }}" method="GET" class="filter-form">
+                    <label for="roleFilter" class="sr-only">Filter by profession</label>
+                    <select id="roleFilter" name="role" onchange="this.form.submit()">
+                        <option value="">All Professions</option>
+                        {% for role in job_roles if role != 'Other' %}
+                            <option value="{{ role }}" {% if role == role_filter %}selected{% endif %}>{{ role }}</option>
+                        {% endfor %}
+                    </select>
+                </form>
+            </div>
+
+            {% if sessions %}
+                <!-- Unfinished Interviews Section -->
+                <div class="history-subsection" id="unfinishedSection">
+                    <div class="history-subhead">
+                        <h3 id="unfinishedHeading">Unfinished Interviews ({{ unfinished_sessions|length }})</h3>
+                    </div>
+                    {% if unfinished_sessions %}
+                        <div class="table-responsive">
+                            <table class="history-table">
+                                <thead>
+                                    <tr>
+                                        <th>Profession</th>
+                                        <th>Difficulty</th>
+                                        <th>Progress</th>
+                                        <th>Status</th>
+                                        <th>Date</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for item in unfinished_sessions %}
+                                        <tr data-session-row="{{ item.id }}" data-section="unfinished">
+                                            <td><strong>{{ item.job_role }}</strong></td>
+                                            <td><span class="pill pill-subtle">{{ item.difficulty }}</span></td>
+                                            <td>{{ item.answered_count }} / {{ item.num_questions }}</td>
+                                            <td><span class="pill pill-warn">In Progress</span></td>
+                                            <td class="date-cell">{{ item.created_at }}</td>
+                                            <td>
+                                                <div class="history-actions">
+                                                    <a href="{{ url_for('get_question', session_id=item.id) }}" class="btn btn-gradient btn-sm">Resume Interview</a>
+                                                    <button
+                                                        type="button"
+                                                        class="btn-icon-delete"
+                                                        data-delete-url="{{ url_for('delete_history_session', session_id=item.id) }}"
+                                                        data-session-id="{{ item.id }}"
+                                                        aria-label="Delete {{ item.job_role }} interview"
+                                                        title="Delete interview"
+                                                    >
+                                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                            <polyline points="3 6 5 6 21 6"/>
+                                                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                                                            <line x1="10" y1="11" x2="10" y2="17"/>
+                                                            <line x1="14" y1="11" x2="14" y2="17"/>
+                                                        </svg>
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="history-empty-note">No unfinished interviews right now.</p>
+                    {% endif %}
+                </div>
+
+                <hr class="divider">
+
+                <!-- Completed Interviews & Previous Results Section -->
+                <div class="history-subsection" id="completedSection">
+                    <div class="history-subhead">
+                        <h3 id="completedHeading">Completed Interviews &amp; Previous Results ({{ completed_sessions|length }})</h3>
+                    </div>
+                    {% if completed_sessions %}
+                        <div class="table-responsive">
+                            <table class="history-table">
+                                <thead>
+                                    <tr>
+                                        <th>Profession</th>
+                                        <th>Difficulty</th>
+                                        <th>Practice Mode</th>
+                                        <th>Questions</th>
+                                        <th>Overall Score</th>
+                                        <th>Criteria Avg (R / Co / S / Cl)</th>
+                                        <th>Date</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for item in completed_sessions %}
+                                        <tr data-session-row="{{ item.id }}" data-section="completed">
+                                            <td><strong>{{ item.job_role }}</strong></td>
+                                            <td><span class="pill pill-subtle">{{ item.difficulty }}</span></td>
+                                            <td>
+                                                <span class="mode-badge mode-{{ item.practice_mode|lower }}">
+                                                    {% if item.practice_mode == 'Voice' %}&#127897;&#65039; Voice{% elif item.practice_mode == 'Text' %}&#9000;&#65039; Text{% else %}Voice &amp; Text{% endif %}
+                                                </span>
+                                            </td>
+                                            <td>{{ item.answered_count }} / {{ item.num_questions }}</td>
+                                            <td>
+                                                <span class="score-badge {% if item.total_score >= 75 %}score-good{% elif item.total_score >= 50 %}score-mid{% else %}score-low{% endif %}">
+                                                    {{ item.total_score }}%
+                                                </span>
+                                            </td>
+                                            <td class="criteria-compact">
+                                                {{ item.avg_relevance }} / {{ item.avg_coverage }} / {{ item.avg_structure }} / {{ item.avg_clarity }}
+                                            </td>
+                                            <td class="date-cell">{{ item.created_at }}</td>
+                                            <td>
+                                                <div class="history-actions">
+                                                    <a href="{{ url_for('show_result_by_id', session_id=item.id) }}" class="btn btn-outline-dark btn-sm">View Results</a>
+                                                    <button
+                                                        type="button"
+                                                        class="btn-icon-delete"
+                                                        data-delete-url="{{ url_for('delete_history_session', session_id=item.id) }}"
+                                                        data-session-id="{{ item.id }}"
+                                                        aria-label="Delete {{ item.job_role }} interview"
+                                                        title="Delete interview"
+                                                    >
+                                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                            <polyline points="3 6 5 6 21 6"/>
+                                                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                                                            <line x1="10" y1="11" x2="10" y2="17"/>
+                                                            <line x1="14" y1="11" x2="14" y2="17"/>
+                                                        </svg>
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="history-empty-note">No completed interviews yet. Finish an interview to view results here.</p>
+                    {% endif %}
+                </div>
+
+                <!-- Delete Confirmation Modal -->
+                <div class="modal-backdrop" id="deleteInterviewModal" hidden role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+                    <div class="modal-card">
+                        <h3 id="deleteModalTitle">Confirm Deletion</h3>
+                        <p>Are you sure you want to delete this interview?</p>
+                        <form method="POST" id="deleteInterviewForm" class="modal-actions">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="role" value="{{ role_filter }}">
+                            <button type="button" class="btn btn-outline-dark btn-sm" id="cancelDeleteBtn">Cancel</button>
+                            <button type="submit" class="btn btn-danger btn-sm" id="confirmDeleteBtn">Delete</button>
+                        </form>
+                    </div>
+                </div>
+            {% else %}
+                <div class="empty-state">
+                    <h3>No matching interview sessions</h3>
+                    <p>You haven't recorded any interviews{% if role_filter %} for {{ role_filter }}{% endif %} yet.</p>
+                    <a href="{{ url_for('dashboard') }}#setupInterview" class="btn btn-gradient">Start Your First Interview</a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</section>
+{% endblock %}

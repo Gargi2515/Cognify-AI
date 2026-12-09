@@ -1,0 +1,67 @@
+{% from "partials/cognify_logo.html" import cognify_logo_icon %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}COGNIFY AI — Smart Mock Interview &amp; Performance Assessment System{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block head_extra %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+    <header class="navbar">
+        <div class="container nav-inner">
+            <a href="{{ url_for('dashboard') if current_user else url_for('index') }}" class="brand">
+                <span class="brand-icon" aria-hidden="true">
+                    {{ cognify_logo_icon(20) }}
+                </span>
+                <span class="brand-text">
+                    <strong>COGNIFY AI</strong>
+                </span>
+            </a>
+
+            <button class="nav-toggle" id="navToggle" type="button" aria-label="Toggle navigation menu" aria-expanded="false">
+                <span></span><span></span><span></span>
+            </button>
+
+            <nav class="nav-links" id="navLinks">
+                {% if current_user %}
+                    <a href="{{ url_for('dashboard') }}" class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}">Dashboard</a>
+                    <a href="{{ url_for('history') }}" class="nav-link {% if request.endpoint == 'history' %}active{% endif %}">History</a>
+                    <a href="{{ url_for('show_result') }}" class="nav-link {% if request.endpoint in ('show_result', 'show_result_by_id') %}active{% endif %}">Results</a>
+                    <a href="{{ url_for('settings') }}" class="nav-link {% if request.endpoint in ('settings', 'select_career_status') %}active{% endif %}">Profile &amp; Settings</a>
+                    <div class="nav-user">
+                        <span class="user-avatar" aria-hidden="true">{{ current_user.full_name[0]|upper }}</span>
+                        <span class="user-name">{{ current_user.full_name }}</span>
+                    </div>
+                    <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm">Logout</a>
+                {% else %}
+                    <a href="{{ url_for('index') }}" class="nav-link {% if request.endpoint == 'index' %}active{% endif %}">Home</a>
+                    <a href="{{ url_for('login') }}" class="btn btn-nav-signin btn-sm {% if request.endpoint == 'login' %}active{% endif %}">Sign In</a>
+                {% endif %}
+            </nav>
+        </div>
+    </header>
+
+    <main class="main-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="container flash-stack" aria-live="polite">
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category }}" role="alert">
+                            <span class="alert-dot"></span>
+                            <span>{{ message }}</span>
+                            <button type="button" class="alert-close" aria-label="Dismiss notification">&times;</button>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

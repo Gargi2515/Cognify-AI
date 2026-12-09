@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block title %}{{ code }} — {{ title }} | AI Interview Platform{% endblock %}
+
+{% block content %}
+<section class="auth-section">
+    <div class="container auth-container">
+        <div class="auth-card error-card">
+            <span class="error-code">{{ code }}</span>
+            <h1>{{ title }}</h1>
+            <p>{{ message }}</p>
+            <div class="error-actions">
+                {% if current_user %}
+                    <a href="{{ url_for('dashboard') }}" class="btn btn-gradient">Go to Dashboard</a>
+                {% else %}
+                    <a href="{{ url_for('index') }}" class="btn btn-gradient">Return Home</a>
+                    <a href="{{ url_for('login') }}" class="btn btn-outline-dark">Login</a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

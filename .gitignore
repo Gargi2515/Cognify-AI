@@ -1,0 +1,37 @@
+# Python & Virtual Environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local Database, Auth Secret & Generated Audio Cache
+database/.secret_key
+database/*.db
+database/*.db-journal
+database/*.db-wal
+database/*.sqlite
+database/*.sqlite3
+database/tts_cache/
+instance/
+
+# Node / Frontend Artifacts
+node_modules/
+dist/
+build/
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

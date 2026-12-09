@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block title %}Career Status — AI Interview Platform{% endblock %}
+
+{% block content %}
+<section class="auth-section">
+    <div class="container career-container">
+        <div class="profession-header">
+            <span class="eyebrow-light">Personalize Your Experience</span>
+            <h1>Which best describes you?</h1>
+            <p>Help us personalize your interview preparation experience.</p>
+        </div>
+
+        <form action="{{ url_for('select_career_status') }}" method="POST" id="careerStatusForm">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+            <div class="career-grid" role="radiogroup" aria-label="Career Status">
+                {% for status in career_statuses %}
+                    <label class="profession-option">
+                        <input
+                            type="radio"
+                            name="career_status"
+                            value="{{ status.name }}"
+                            {% if selected_career_status == status.name %}checked{% endif %}
+                            required
+                        >
+                        <div class="career-card">
+                            <div class="career-card-top">
+                                <span class="career-icon" aria-hidden="true">
+                                    {% if status.icon == 'student' %}
+                                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+                                            <path d="M6 12v5c3 3 9 3 12 0v-5"/>
+                                        </svg>
+                                    {% elif status.icon == 'fresher' %}
+                                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <circle cx="12" cy="8" r="6"/>
+                                            <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>
+                                        </svg>
+                                    {% elif status.icon == 'job_seeker' %}
+                                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <circle cx="11" cy="11" r="8"/>
+                                            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                                        </svg>
+                                    {% else %}
+                                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <rect x="2" y="7" width="20" height="14" rx="2"/>
+                                            <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+                                        </svg>
+                                    {% endif %}
+                                </span>
+                                <span class="profession-check" aria-hidden="true">&#10003;</span>
+                            </div>
+                            <strong class="career-title">{{ status.name }}</strong>
+                            <span class="profession-desc">{{ status.description }}</span>
+                        </div>
+                    </label>
+                {% endfor %}
+            </div>
+
+            <div class="profession-submit-row">
+                <button type="submit" class="btn btn-gradient btn-lg">Continue</button>
+            </div>
+        </form>
+    </div>
+</section>
+{% endblock %}

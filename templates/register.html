@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+
+{% block title %}Create Account — AI Interview Platform{% endblock %}
+
+{% block content %}
+<section class="auth-section">
+    <div class="container auth-container">
+        <div class="auth-card">
+            <div class="auth-header">
+                <span class="eyebrow">Account Registration</span>
+                <h1>Create Your Account</h1>
+                <p>Set up your private profile to practice role-specific interviews and track your performance over time.</p>
+            </div>
+
+            <form action="{{ url_for('register') }}" method="POST" class="auth-form" id="registerForm" novalidate>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                <div class="form-group">
+                    <label for="full_name">Full Name</label>
+                    <input
+                        type="text"
+                        id="full_name"
+                        name="full_name"
+                        value="{{ form_data.full_name }}"
+                        placeholder="e.g., Ananya Sharma"
+                        required
+                        minlength="2"
+                        maxlength="80"
+                        autocomplete="name"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="email">Email Address</label>
+                    <input
+                        type="email"
+                        id="email"
+                        name="email"
+                        value="{{ form_data.email }}"
+                        placeholder="name@example.com"
+                        required
+                        autocomplete="email"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <div class="password-wrap">
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            placeholder="Minimum 6 characters"
+                            required
+                            minlength="6"
+                            autocomplete="new-password"
+                        >
+                        <button type="button" class="toggle-password" data-target="password" aria-label="Show password">Show</button>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="confirm_password">Confirm Password</label>
+                    <div class="password-wrap">
+                        <input
+                            type="password"
+                            id="confirm_password"
+                            name="confirm_password"
+                            placeholder="Re-enter your password"
+                            required
+                            minlength="6"
+                            autocomplete="new-password"
+                        >
+                        <button type="button" class="toggle-password" data-target="confirm_password" aria-label="Show confirm password">Show</button>
+                    </div>
+                    <small class="field-hint" id="passwordMatchHint"></small>
+                </div>
+
+                <button type="submit" class="btn btn-gradient btn-block btn-lg">Create Account</button>
+            </form>
+
+            <div class="auth-footer">
+                <p>Already have an account? <a href="{{ url_for('login') }}">Sign in here</a></p>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — COGNIFY AI{% endblock %}
+
+{% block content %}
+<section class="dashboard-hero">
+    <div class="container dashboard-hero-inner">
+        <div>
+            <span class="eyebrow-light">Personalized Workspace</span>
+            <h1>Welcome, {{ current_user.full_name }}</h1>
+            <div class="profession-badge-row">
+                <span class="tag tag-cyan">Career Status: {{ career_status }}</span>
+            </div>
+        </div>
+        <div class="dashboard-hero-actions">
+            <a href="#setupInterview" class="btn btn-gradient btn-lg">Start New Interview</a>
+        </div>
+    </div>
+</section>
+
+<section class="section-compact">
+    <div class="container">
+        <div class="dashboard-setup-wrap">
+            <div class="panel-card" id="setupInterview">
+                <div class="panel-header">
+                    <div>
+                        <span class="eyebrow">Interview Setup</span>
+                        <h2>Start New Interview</h2>
+                    </div>
+                    <span class="badge-soft">Voice-Based Interview</span>
+                </div>
+
+                <form action="{{ url_for('start_interview') }}" method="POST" class="setup-form" id="setupForm">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                    <div class="form-group">
+                        <label for="job_role">Profession / Interview Job Role</label>
+                        <select id="job_role" name="job_role" required>
+                            {% for role in job_roles if role != 'Other' %}
+                                <option value="{{ role }}" {% if role == preferred_role %}selected{% endif %}>{{ role }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Difficulty Level</label>
+                        <div class="segmented-group" role="radiogroup" aria-label="Difficulty Level">
+                            {% for level in difficulty_levels %}
+                                <label class="segmented-option">
+                                    <input type="radio" name="difficulty" value="{{ level }}" {% if level == 'Intermediate' %}checked{% endif %} required>
+                                    <span>{{ level }}</span>
+                                </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Number of Questions</label>
+                        <div class="segmented-group segmented-4" role="radiogroup" aria-label="Number of Questions">
+                            {% for count in question_counts %}
+                                <label class="segmented-option">
+                                    <input type="radio" name="num_questions" value="{{ count }}" {% if count == 5 %}checked{% endif %} required>
+                                    <span>{{ count }} Qs</span>
+                                </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="setup-note">
+                        <strong>Voice Support Note:</strong> Voice interviews use browser speech recognition, which depends on browser compatibility and an active internet connection (Google Chrome or Microsoft Edge recommended).
+                    </div>
+
+                    <button type="submit" class="btn btn-gradient btn-block btn-lg">Start Mock Interview</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

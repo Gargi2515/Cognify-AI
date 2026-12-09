@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "partials/cognify_logo.html" import cognify_logo_icon %}
+
+{% block title %}COGNIFY AI — Smart Mock Interview &amp; Performance Assessment System{% endblock %}
+{% block body_class %}landing-page{% endblock %}
+
+{% block content %}
+<section class="hero-futuristic">
+    <!-- Subtle Dark-Blue Engineering & AI Background Layer -->
+    <div class="hero-bg-layer" aria-hidden="true">
+        <div class="hero-tech-grid"></div>
+        <div class="hero-ambient-purple"></div>
+        <div class="hero-ambient-lightblue"></div>
+        <div class="hero-spotlight"></div>
+        <svg class="neural-bg-svg" viewBox="0 0 1440 820" preserveAspectRatio="xMidYMid slice" fill="none">
+            <!-- Quiet Corner Micro-Circuit Accents -->
+            <path d="M84 160 L190 160 L236 206 L310 206" stroke="#A9D6F5" stroke-opacity="0.13" stroke-width="1"/>
+            <path d="M120 228 L196 228 L236 206" stroke="#7952D6" stroke-opacity="0.16" stroke-width="1"/>
+            <circle cx="84" cy="160" r="2.2" fill="#A9D6F5" fill-opacity="0.28"/>
+            <circle cx="236" cy="206" r="2.5" fill="#A9D6F5" fill-opacity="0.32"/>
+            <circle cx="310" cy="206" r="2" fill="#7952D6" fill-opacity="0.38"/>
+
+            <path d="M1356 640 L1250 640 L1204 594 L1130 594" stroke="#A9D6F5" stroke-opacity="0.13" stroke-width="1"/>
+            <path d="M1320 572 L1244 572 L1204 594" stroke="#7952D6" stroke-opacity="0.16" stroke-width="1"/>
+            <circle cx="1356" cy="640" r="2.2" fill="#A9D6F5" fill-opacity="0.28"/>
+            <circle cx="1204" cy="594" r="2.5" fill="#A9D6F5" fill-opacity="0.32"/>
+            <circle cx="1130" cy="594" r="2" fill="#7952D6" fill-opacity="0.38"/>
+
+            <!-- Subtle Ambient Micro-Particles -->
+            <circle cx="390" cy="140" r="1.5" fill="#A9D6F5" fill-opacity="0.24"/>
+            <circle cx="1060" cy="165" r="1.5" fill="#FFFFFF" fill-opacity="0.2"/>
+            <circle cx="340" cy="660" r="1.5" fill="#FFFFFF" fill-opacity="0.2"/>
+            <circle cx="1090" cy="675" r="1.5" fill="#A9D6F5" fill-opacity="0.24"/>
+        </svg>
+    </div>
+
+    <!-- Centered Hero Content -->
+    <div class="container hero-futuristic-inner">
+        <div class="hero-glass-badge">AI-Powered Voice Interview Coach</div>
+
+        <div class="cognify-hero-lockup">
+            <span class="cognify-emblem" aria-hidden="true">
+                {{ cognify_logo_icon(28) }}
+            </span>
+            <span class="cognify-wordmark">COGNIFY AI</span>
+        </div>
+
+        <h1>Smart Mock Interview &amp; Performance Assessment System</h1>
+
+        <p class="hero-minimal-subtitle">
+            An intelligent platform designed to help students practice interviews, improve their communication skills and evaluate their performance through voice-based interaction.
+        </p>
+
+        <div class="hero-auth-grid">
+            <a href="{{ url_for('register') }}" class="btn btn-landing-primary btn-landing-auth">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                    <circle cx="8.5" cy="7" r="4"/>
+                    <line x1="20" y1="8" x2="20" y2="14"/>
+                    <line x1="23" y1="11" x2="17" y2="11"/>
+                </svg>
+                <span>Sign Up</span>
+            </a>
+
+            <a href="{{ url_for('login') }}" class="btn btn-landing-secondary btn-landing-auth">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+                    <polyline points="10 17 15 12 10 7"/>
+                    <line x1="15" y1="12" x2="3" y2="12"/>
+                </svg>
+                <span>Sign In</span>
+            </a>
+        </div>
+
+        <p class="auth-cta-caption">New to COGNIFY AI? Create an account to get started.</p>
+    </div>
+</section>
+{% endblock %}
