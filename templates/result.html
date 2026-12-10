@@ -34,16 +34,8 @@
 <section class="dashboard-hero">
     <div class="container dashboard-hero-inner">
         <div>
-            <div class="interview-badges">
-                <span class="tag tag-cyan">{{ interview.job_role }}</span>
-                <span class="tag tag-purple">{{ interview.difficulty }}</span>
-                <span class="tag tag-light">
-                    {% if interview.practice_mode == 'Voice' %}&#127897;&#65039; Voice Practice{% elif interview.practice_mode == 'Text' %}&#9000;&#65039; Text Practice{% else %}Mixed (Voice &amp; Text){% endif %}
-                </span>
-                <span class="tag tag-light">{{ performance_label }}</span>
-            </div>
             <h1>Interview Performance Report</h1>
-            <p>{{ performance_summary }}</p>
+            <p>Review your interview performance, understand your strengths, and identify areas where you can improve.</p>
         </div>
     </div>
 </section>

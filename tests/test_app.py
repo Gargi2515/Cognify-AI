@@ -420,6 +420,7 @@ class AIInterviewPlatformTests(unittest.TestCase):
         self.assertEqual(result_a.status_code, 200)
         result_html = result_a.get_data(as_text=True)
         self.assertIn("Interview Performance Report", result_html)
+        self.assertIn("Review your interview performance, understand your strengths, and identify areas where you can improve.", result_html)
         self.assertIn("Python Developer", result_html)
 
         # User B isolation checks
@@ -547,7 +548,10 @@ class AIInterviewPlatformTests(unittest.TestCase):
         self.assertNotIn("mode-text", history_html)
 
         result_html = self.client_a.get(f"/result/{sid}").get_data(as_text=True)
-        self.assertIn("Voice Practice", result_html)
+        self.assertIn("Interview Performance Report", result_html)
+        self.assertIn("Review your interview performance, understand your strengths, and identify areas where you can improve.", result_html)
+        self.assertNotIn("interview-badges", result_html)
+        self.assertNotIn("Voice Practice", result_html)
         self.assertNotIn("Text Practice", result_html)
 
         # Results page must not repeat question-by-question review or show removed buttons
