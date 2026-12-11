@@ -28,6 +28,17 @@
                 <a href="{{ url_for('dashboard') }}#setupInterview" class="btn btn-gradient btn-lg">Start First Interview</a>
             </div>
         </div>
+
+        <div class="panel-card overall-review-section" id="overallInterviewReview" style="margin-top: 24px;">
+            <div class="panel-header">
+                <div>
+                    <span class="eyebrow">Complete History Analytics</span>
+                    <h2>Overall Interview Performance Review</h2>
+                </div>
+                <span class="badge-soft">0 Completed</span>
+            </div>
+            <p class="overall-empty-note">No completed interviews yet. Complete your first mock interview to see your overall performance review.</p>
+        </div>
     </div>
 </section>
 {% else %}
@@ -175,6 +186,169 @@
                 </ul>
             </div>
         </div>
+
+        <!-- B. Overall Interview Performance Review (Analysing ALL Completed Interviews) -->
+        <section class="panel-card overall-review-section" id="overallInterviewReview" aria-labelledby="overallReviewHeading">
+            <div class="panel-header">
+                <div>
+                    <span class="eyebrow">Complete History Analytics</span>
+                    <h2 id="overallReviewHeading">Overall Interview Performance Review</h2>
+                </div>
+                {% if overall_review and overall_review.has_completed %}
+                    <span class="badge-soft" id="overallCompletedBadge">
+                        All {{ overall_review.total_completed }} Completed Interview{% if overall_review.total_completed != 1 %}s{% endif %}
+                    </span>
+                {% else %}
+                    <span class="badge-soft">0 Completed</span>
+                {% endif %}
+            </div>
+
+            {% if not overall_review or not overall_review.has_completed %}
+                <p class="overall-empty-note">No completed interviews yet. Complete your first mock interview to see your overall performance review.</p>
+            {% else %}
+                <!-- Overall Performance Summary -->
+                <div class="overall-summary-box">
+                    <h3>Overall Performance Summary</h3>
+                    <p id="overallSummaryText">{{ overall_review.summary_text }}</p>
+                </div>
+
+                <!-- 8 Cumulative Overall Performance Statistics -->
+                <div class="overall-stats-grid" id="overallStatsGrid">
+                    <div class="overall-stat-card">
+                        <span class="overall-stat-label">Total Completed Interviews</span>
+                        <strong class="overall-stat-value" id="overallTotalCompleted">{{ overall_review.total_completed }}</strong>
+                        <span class="overall-stat-sub">Included in full review</span>
+                    </div>
+                    <div class="overall-stat-card">
+                        <span class="overall-stat-label">Overall Average Score</span>
+                        <strong class="overall-stat-value" id="overallAvgScore">{% if overall_review.overall_avg_score is not none %}{{ overall_review.overall_avg_score }}%{% else %}N/A{% endif %}</strong>
+                        <span class="overall-stat-sub">Across all sessions</span>
+                    </div>
+                    <div class="overall-stat-card">
+                        <span class="overall-stat-label">Highest Interview Score</span>
+                        <strong class="overall-stat-value" id="overallHighestScore">{% if overall_review.highest_score is not none %}{{ overall_review.highest_score }}%{% else %}N/A{% endif %}</strong>
+                        <span class="overall-stat-sub">Personal peak score</span>
+                    </div>
+                    <div class="overall-stat-card">
+                        <span class="overall-stat-label">Lowest Interview Score</span>
+                        <strong class="overall-stat-value" id="overallLowestScore">{% if overall_review.lowest_score is not none %}{{ overall_review.lowest_score }}%{% else %}N/A{% endif %}</strong>
+                        <span class="overall-stat-sub">Baseline / lowest session</span>
+                    </div>
+                    <div class="overall-stat-card">
+                        <span class="overall-stat-label">Average Relevance Score</span>
+                        <strong class="overall-stat-value" id="overallAvgRelevance">{% if overall_review.avg_relevance is not none %}{{ overall_review.avg_relevance }}%{% else %}N/A{% endif %}</strong>
+                        <span class="overall-stat-sub">Topic focus (30% weight)</span>
+                    </div>
+                    <div class="overall-stat-card">
+                        <span class="overall-stat-label">Average Concept Coverage Score</span>
+                        <strong class="overall-stat-value" id="overallAvgCoverage">{% if overall_review.avg_coverage is not none %}{{ overall_review.avg_coverage }}%{% else %}N/A{% endif %}</strong>
+                        <span class="overall-stat-sub">Key concepts (30% weight)</span>
+                    </div>
+                    <div class="overall-stat-card">
+                        <span class="overall-stat-label">Average Answer Structure Score</span>
+                        <strong class="overall-stat-value" id="overallAvgStructure">{% if overall_review.avg_structure is not none %}{{ overall_review.avg_structure }}%{% else %}N/A{% endif %}</strong>
+                        <span class="overall-stat-sub">Logical flow (20% weight)</span>
+                    </div>
+                    <div class="overall-stat-card">
+                        <span class="overall-stat-label">Average Communication Clarity Score</span>
+                        <strong class="overall-stat-value" id="overallAvgClarity">{% if overall_review.avg_clarity is not none %}{{ overall_review.avg_clarity }}%{% else %}N/A{% endif %}</strong>
+                        <span class="overall-stat-sub">Delivery clarity (20% weight)</span>
+                    </div>
+                </div>
+
+                <!-- Performance Progression Chart (Chronological across ALL Completed Interviews) -->
+                <div class="overall-chart-card" id="performanceProgressionChart">
+                    <div class="overall-chart-head">
+                        <div>
+                            <h3>Performance Progression Chart</h3>
+                            <p class="overall-chart-sub">Chronological scores from your first completed interview to your latest</p>
+                        </div>
+                        <span class="overall-trend-pill trend-{{ overall_review.trend_direction }}">
+                            {% if overall_review.trend_direction == 'improving' %}
+                                Improving (+{{ overall_review.trend_delta }}%)
+                            {% elif overall_review.trend_direction == 'declining' %}
+                                Declining ({{ overall_review.trend_delta }}%)
+                            {% elif overall_review.trend_direction == 'consistent' %}
+                                Consistent ({{ overall_review.trend_delta }}%)
+                            {% else %}
+                                Baseline Session
+                            {% endif %}
+                        </span>
+                    </div>
+
+                    {% if overall_review.chart_points %}
+                        <div class="overall-svg-wrap">
+                            <svg class="progression-svg" viewBox="0 0 680 210" role="img" aria-label="Overall interview performance progression chart across {{ overall_review.total_completed }} completed interviews">
+                                <defs>
+                                    <linearGradient id="progressionAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stop-color="#A9D6F5" stop-opacity="0.45"/>
+                                        <stop offset="100%" stop-color="#A9D6F5" stop-opacity="0.04"/>
+                                    </linearGradient>
+                                </defs>
+                                <!-- Y-axis gridlines (0, 25, 50, 75, 100) -->
+                                {% for pct, gy in [(100, 24), (75, 61.5), (50, 99), (25, 136.5), (0, 174)] %}
+                                    <line x1="44" y1="{{ gy }}" x2="654" y2="{{ gy }}" stroke="#D9E5E3" stroke-width="1" {% if pct != 0 %}stroke-dasharray="4 4"{% endif %}/>
+                                    <text x="36" y="{{ gy + 4 }}" text-anchor="end" font-size="10.5" fill="#4B5B78">{{ pct }}%</text>
+                                {% endfor %}
+
+                                {% if overall_review.area_points %}
+                                    <polygon points="{{ overall_review.area_points }}" fill="url(#progressionAreaGrad)"/>
+                                {% endif %}
+                                {% if overall_review.chart_points|length >= 2 %}
+                                    <polyline fill="none" stroke="#7952D6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="{{ overall_review.polyline_points }}"/>
+                                {% endif %}
+
+                                {% for pt in overall_review.chart_points %}
+                                    <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="6" fill="#101B3D" stroke="#FFFFFF" stroke-width="2.5">
+                                        <title>{{ pt.label }} — {{ pt.role }} ({{ pt.date }}): {{ pt.score }}%</title>
+                                    </circle>
+                                    <text x="{{ pt.x }}" y="{{ pt.y - 11 }}" text-anchor="middle" font-size="11" font-weight="700" fill="#101B3D">{{ pt.score }}%</text>
+                                    <text x="{{ pt.x }}" y="196" text-anchor="middle" font-size="10.5" font-weight="600" fill="#4B5B78">{{ pt.label }}</text>
+                                {% endfor %}
+                            </svg>
+                        </div>
+
+                        <div class="progression-timeline">
+                            {% for item in overall_review.progression %}
+                                <div class="progression-chip">
+                                    <span class="chip-order">{{ item.label }}</span>
+                                    <div class="chip-meta">
+                                        <strong>{{ item.role }} ({{ item.difficulty }})</strong>
+                                        <small>{{ item.date }}</small>
+                                    </div>
+                                    <span class="chip-score">{% if item.has_score %}{{ item.score }}%{% else %}N/A{% endif %}</span>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <p class="overall-empty-note">Numeric scores are not available on completed sessions yet.</p>
+                    {% endif %}
+                </div>
+
+                <!-- Strongest Areas & Areas for Improvement -->
+                <div class="overall-areas-grid">
+                    <div class="insight-card overall-area-card insight-good" id="overallStrongestAreas">
+                        <span class="eyebrow">Strongest Areas</span>
+                        <h3>Consistent Strengths</h3>
+                        <ul>
+                            {% for item in overall_review.strongest_areas %}
+                                <li>{{ item }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+
+                    <div class="insight-card overall-area-card insight-tip" id="overallImprovementAreas">
+                        <span class="eyebrow">Areas for Improvement</span>
+                        <h3>Recurring Focus Areas</h3>
+                        <ul>
+                            {% for item in overall_review.improvement_areas %}
+                                <li>{{ item }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            {% endif %}
+        </section>
 
         <!-- Bottom Action Bar -->
         <div class="results-footer-actions">

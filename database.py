@@ -703,3 +703,72 @@ def get_user_previously_asked_questions(
         return seen_ids, recent_texts[:limit]
     finally:
         conn.close()
+
+
+def get_completed_interview_history_for_review(user_id: int) -> dict[str, Any]:
+    """
+    Retrieve ALL completed interview sessions and all saved answers for the given user
+    in chronological order (oldest to newest), with no recent-record limit and deduplicated by ID.
+    """
+    conn = get_connection()
+    try:
+        session_rows = conn.execute(
+            """
+            SELECT *
+            FROM interview_sessions
+            WHERE user_id = ? AND status = 'completed'
+            ORDER BY COALESCE(completed_at, created_at) ASC, id ASC
+            """,
+            (user_id,),
+        ).fetchall()
+
+        sessions: list[dict[str, Any]] = []
+        seen_session_ids: set[int] = set()
+        for row in session_rows:
+            sid = int(row["id"])
+            if sid in seen_session_ids:
+                continue
+            seen_session_ids.add(sid)
+            sessions.append(_hydrate_session(row))
+
+        answer_rows = conn.execute(
+            """
+            SELECT
+                a.*,
+                s.job_role AS session_job_role,
+                s.difficulty AS session_difficulty,
+                s.completed_at AS session_completed_at,
+                s.created_at AS session_created_at
+            FROM interview_answers a
+            JOIN interview_sessions s
+                ON s.id = a.session_id AND s.user_id = a.user_id
+            WHERE a.user_id = ? AND s.status = 'completed'
+            ORDER BY COALESCE(s.completed_at, s.created_at) ASC, s.id ASC, a.question_order ASC, a.id ASC
+            """,
+            (user_id,),
+        ).fetchall()
+
+        answers: list[dict[str, Any]] = []
+        seen_answer_ids: set[int] = set()
+        for row in answer_rows:
+            aid = int(row["id"])
+            if aid in seen_answer_ids:
+                continue
+            seen_answer_ids.add(aid)
+            item = dict(row)
+            try:
+                item["positive_points"] = json.loads(item.get("positive_points_json") or "[]")
+            except (TypeError, ValueError):
+                item["positive_points"] = []
+            try:
+                item["improvements"] = json.loads(item.get("improvements_json") or "[]")
+            except (TypeError, ValueError):
+                item["improvements"] = []
+            answers.append(item)
+
+        return {
+            "sessions": sessions,
+            "answers": answers,
+        }
+    finally:
+        conn.close()

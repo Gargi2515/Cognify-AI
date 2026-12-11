@@ -1670,6 +1670,153 @@ class AIInterviewPlatformTests(unittest.TestCase):
             )
             self.assertIsNone(fu_rejected)
 
+    def test_21_overall_interview_performance_review_complete_history(self):
+        dash = self._register_login_and_select_career_status(
+            self.client_a, "Sneha Nair", "sneha@example.com", career_status="Student"
+        )
+        csrf = _extract_csrf(dash.get_data(as_text=True))
+
+        # 0 completed interviews shows exact empty message for Overall Interview Performance Review
+        empty_res = self.client_a.get("/result")
+        self.assertEqual(empty_res.status_code, 200)
+        self.assertIn(
+            "No completed interviews yet. Complete your first mock interview to see your overall performance review.",
+            empty_res.get_data(as_text=True),
+        )
+
+        # Complete 4 interviews chronologically (from weak/early to strong/latest) + 1 unfinished session
+        def _complete_session(answer_text):
+            sr = self.client_a.post(
+                "/start",
+                data={"csrf_token": csrf, "job_role": "Python Developer", "difficulty": "Beginner", "num_questions": "3"},
+                follow_redirects=True,
+            )
+            cg = _extract_csrf(sr.get_data(as_text=True))
+            ih = self.client_a.post("/confirm-guidelines", data={"csrf_token": cg}, follow_redirects=True).get_data(as_text=True)
+            civ = _extract_csrf(ih)
+            sid = None
+            for _ in range(3):
+                qd = self.client_a.get("/question?format=json").get_json()
+                sid = qd["session_id"]
+                self.client_a.post(
+                    "/answer",
+                    json={"session_id": sid, "question_id": qd["question"]["id"], "answer_text": answer_text},
+                    headers={"X-CSRF-Token": civ},
+                )
+            return sid
+
+        s1 = _complete_session("I don't know the answer to this question.")
+        s2 = _complete_session("In Python a list can be modified while a tuple stays fixed.")
+        s3 = _complete_session(
+            "Firstly, Python lists use square brackets and are mutable, whereas tuples use parentheses and are immutable. "
+            "For example, use a list for dynamic shopping items."
+        )
+        s4 = _complete_session(
+            "Firstly, in Python a list is mutable with square brackets, while a tuple is immutable with parentheses, "
+            "a dictionary hashes key-value pairs for O(1) lookup, sets keep unique items, try-except handles specific errors safely, "
+            "and list comprehensions filter iterables cleanly. For example, fixed coordinates suit tuples whereas dynamic carts suit lists."
+        )
+
+        # Create 1 unfinished session (1 of 3 answered) that MUST be excluded from Overall Review
+        sr_inc = self.client_a.post(
+            "/start",
+            data={"csrf_token": csrf, "job_role": "Web Developer", "difficulty": "Beginner", "num_questions": "3"},
+            follow_redirects=True,
+        )
+        self.client_a.post("/confirm-guidelines", data={"csrf_token": _extract_csrf(sr_inc.get_data(as_text=True))})
+        q_inc = self.client_a.get("/question?format=json").get_json()
+        inc_sid = q_inc["session_id"]
+        self.client_a.post(
+            "/answer",
+            json={"session_id": inc_sid, "question_id": q_inc["question"]["id"], "answer_text": "Semantic HTML improves SEO."},
+            headers={"X-CSRF-Token": csrf},
+        )
+
+        # Verify SQLite completed rows & computed averages across ALL 4 completed sessions
+        conn = sqlite3.connect(self.db_file.name)
+        conn.row_factory = sqlite3.Row
+        completed_rows = conn.execute(
+            "SELECT * FROM interview_sessions WHERE id IN (?, ?, ?, ?) ORDER BY id ASC",
+            (s1, s2, s3, s4),
+        ).fetchall()
+        conn.close()
+        self.assertEqual(len(completed_rows), 4)
+
+        session_scores = [
+            round(
+                0.30 * r["avg_relevance"] + 0.30 * r["avg_coverage"] + 0.20 * r["avg_structure"] + 0.20 * r["avg_clarity"],
+                1,
+            )
+            for r in completed_rows
+        ]
+        expected_avg = round(sum(session_scores) / 4.0, 1)
+        expected_high = max(session_scores)
+        expected_low = min(session_scores)
+
+        # Inspect /result/<s1> (oldest session) -> preserves Individual Review for s1 AND Overall Review for ALL 4
+        r1_html = self.client_a.get(f"/result/{s1}").get_data(as_text=True)
+        self.assertIn("Overall Interview Performance Review", r1_html)
+        self.assertIn("All 4 Completed Interviews", r1_html)
+        self.assertIn('id="overallTotalCompleted">4</strong>', r1_html)
+        self.assertIn(f'id="overallAvgScore">{expected_avg}%</strong>', r1_html)
+        self.assertIn(f'id="overallHighestScore">{expected_high}%</strong>', r1_html)
+        self.assertIn(f'id="overallLowestScore">{expected_low}%</strong>', r1_html)
+        self.assertIn('id="performanceProgressionChart"', r1_html)
+        self.assertIn('id="overallStrongestAreas"', r1_html)
+        self.assertIn('id="overallImprovementAreas"', r1_html)
+
+        # Progression must contain all 4 sessions (#1..#4) chronologically and NOT the incomplete session
+        for label in ("#1", "#2", "#3", "#4"):
+            self.assertIn(f'<span class="chip-order">{label}</span>', r1_html)
+        self.assertNotIn("Web Developer (Beginner)", r1_html)
+
+        # Individual review score ring on /result/<s1> still reflects Session 1 specifically (not the 4-session avg)
+        s1_ring = re.search(r'class="score-ring-center">\s*<strong>([0-9.]+)%</strong>', r1_html)
+        self.assertIsNotNone(s1_ring)
+        self.assertEqual(float(s1_ring.group(1)), session_scores[0])
+
+        # Verify summary sentence count (3 to 5 short sentences)
+        summary_m = re.search(r'id="overallSummaryText">(.*?)</p>', r1_html, flags=re.DOTALL)
+        self.assertIsNotNone(summary_m)
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", summary_m.group(1).strip()) if s.strip()]
+        self.assertTrue(3 <= len(sentences) <= 5, f"Unexpected summary sentence count: {sentences}")
+
+        # Safely handles missing/None criterion score without treating missing values as 0.0
+        from unittest.mock import patch
+        import database as _db
+
+        real_history = _db.get_completed_interview_history_for_review(
+            _db.get_user_by_email("sneha@example.com")["id"]
+        )
+        modified_answers = [
+            {**a, "structure_score": None} if int(a["session_id"]) == s2 else a
+            for a in real_history["answers"]
+        ]
+        modified_sessions = [
+            {**s, "avg_structure": None} if int(s["id"]) == s2 else s
+            for s in real_history["sessions"]
+        ]
+        other_str_vals = [r["avg_structure"] for r in completed_rows if r["id"] != s2]
+        expected_str_without_s2 = round(sum(other_str_vals) / len(other_str_vals), 1)
+
+        with patch(
+            "database.get_completed_interview_history_for_review",
+            return_value={"sessions": modified_sessions, "answers": modified_answers},
+        ):
+            r_null_safe = self.client_a.get(f"/result/{s4}").get_data(as_text=True)
+            self.assertIn(f'id="overallAvgStructure">{expected_str_without_s2}%</strong>', r_null_safe)
+
+        # User B isolation: cannot access User A's report and sees empty Overall Review
+        self._register_login_and_select_career_status(
+            self.client_b, "Karan Malhotra", "karan@example.com", career_status="Fresher"
+        )
+        self.assertEqual(self.client_b.get(f"/result/{s4}").status_code, 403)
+        b_res = self.client_b.get("/result").get_data(as_text=True)
+        self.assertIn(
+            "No completed interviews yet. Complete your first mock interview to see your overall performance review.",
+            b_res,
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

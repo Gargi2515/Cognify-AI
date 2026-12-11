@@ -1,10 +1,12 @@
 """AI Interview Platform - Flask Backend Application."""
 
 import hmac
+import math
 import os
 import re
 import secrets
 import sqlite3
+from collections import Counter
 from datetime import timedelta
 from functools import wraps
 from typing import Any
@@ -26,7 +28,7 @@ from flask import (
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import database
-from evaluator import evaluate_answer
+from evaluator import WEIGHTS, evaluate_answer
 from llm_service import (
     LLMUnavailableError,
     evaluate_answer_with_llm,
@@ -790,6 +792,371 @@ def create_app() -> Flask:
             },
         )
 
+    def _short_feedback_line(raw: str) -> str:
+        text = re.split(r"\s+Tip:\s*", str(raw or "").strip(), maxsplit=1)[0].strip()
+        if not text:
+            return ""
+        first = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0].strip()
+        if first and first[-1] not in ".!?":
+            first += "."
+        return first
+
+    def _safe_score(val: Any) -> float | None:
+        if val is None or isinstance(val, bool):
+            return None
+        try:
+            num = float(val)
+        except (TypeError, ValueError):
+            return None
+        if math.isnan(num) or math.isinf(num):
+            return None
+        return round(max(0.0, min(100.0, num)), 1)
+
+    def _build_overall_interview_review(user_id: int) -> dict[str, Any]:
+        """
+        Analyze ALL completed interviews of the given user (no record limit)
+        to compute cumulative stats, progression, strongest areas, recurring gaps,
+        and a concise 3-5 sentence personalized overall performance review.
+        """
+        history = database.get_completed_interview_history_for_review(user_id)
+        sessions = history["sessions"]
+        answers = history["answers"]
+
+        if not sessions:
+            return {
+                "has_completed": False,
+                "total_completed": 0,
+                "empty_message": (
+                    "No completed interviews yet. Complete your first mock interview "
+                    "to see your overall performance review."
+                ),
+            }
+
+        answers_by_session: dict[int, list[dict[str, Any]]] = {}
+        for ans in answers:
+            answers_by_session.setdefault(int(ans["session_id"]), []).append(ans)
+
+        rel_vals: list[float] = []
+        cov_vals: list[float] = []
+        str_vals: list[float] = []
+        cla_vals: list[float] = []
+        session_overall_scores: list[float] = []
+        progression: list[dict[str, Any]] = []
+        role_scores: dict[str, list[float]] = {}
+
+        for idx, sess in enumerate(sessions, start=1):
+            sid = int(sess["id"])
+            sess_answers = answers_by_session.get(sid, [])
+
+            # Resolve criterion averages safely (prefer non-null session values; fallback to answer means)
+            def _resolve_session_metric(sess_key: str, ans_key: str) -> float | None:
+                ans_nums = [_safe_score(a.get(ans_key)) for a in sess_answers]
+                valid_ans = [x for x in ans_nums if x is not None]
+                if valid_ans:
+                    return round(sum(valid_ans) / len(valid_ans), 1)
+                return _safe_score(sess.get(sess_key))
+
+            s_rel = _resolve_session_metric("avg_relevance", "relevance_score")
+            s_cov = _resolve_session_metric("avg_coverage", "coverage_score")
+            s_str = _resolve_session_metric("avg_structure", "structure_score")
+            s_cla = _resolve_session_metric("avg_clarity", "clarity_score")
+
+            if s_rel is not None:
+                rel_vals.append(s_rel)
+            if s_cov is not None:
+                cov_vals.append(s_cov)
+            if s_str is not None:
+                str_vals.append(s_str)
+            if s_cla is not None:
+                cla_vals.append(s_cla)
+
+            if s_rel is not None and s_cov is not None and s_str is not None and s_cla is not None:
+                s_overall = round(
+                    (s_rel * WEIGHTS["relevance"])
+                    + (s_cov * WEIGHTS["coverage"])
+                    + (s_str * WEIGHTS["structure"])
+                    + (s_cla * WEIGHTS["clarity"]),
+                    1,
+                )
+            else:
+                ans_overalls = [_safe_score(a.get("overall_score")) for a in sess_answers]
+                valid_overalls = [x for x in ans_overalls if x is not None]
+                if valid_overalls:
+                    s_overall = round(sum(valid_overalls) / len(valid_overalls), 1)
+                else:
+                    s_overall = _safe_score(sess.get("total_score"))
+
+            if s_overall is not None:
+                session_overall_scores.append(s_overall)
+                role_scores.setdefault(sess["job_role"], []).append(s_overall)
+
+            raw_date = (sess.get("completed_at") or sess.get("created_at") or "").split(" ")[0]
+            progression.append({
+                "index": idx,
+                "session_id": sid,
+                "label": f"#{idx}",
+                "role": sess["job_role"],
+                "difficulty": sess["difficulty"],
+                "date": raw_date or f"Session #{idx}",
+                "score": s_overall,
+                "has_score": s_overall is not None,
+            })
+
+        total_completed = len(sessions)
+        overall_avg = round(sum(session_overall_scores) / len(session_overall_scores), 1) if session_overall_scores else None
+        highest_score = max(session_overall_scores) if session_overall_scores else None
+        lowest_score = min(session_overall_scores) if session_overall_scores else None
+
+        avg_rel = round(sum(rel_vals) / len(rel_vals), 1) if rel_vals else None
+        avg_cov = round(sum(cov_vals) / len(cov_vals), 1) if cov_vals else None
+        avg_str = round(sum(str_vals) / len(str_vals), 1) if str_vals else None
+        avg_cla = round(sum(cla_vals) / len(cla_vals), 1) if cla_vals else None
+
+        criteria_stats = [
+            ("Relevance", avg_rel, "staying focused on what each question asks"),
+            ("Concept Coverage", avg_cov, "explaining key technical concepts completely"),
+            ("Answer Structure", avg_str, "organizing ideas logically with examples"),
+            ("Communication Clarity", avg_cla, "delivering clear and well-paced responses"),
+        ]
+        available_criteria = [c for c in criteria_stats if c[1] is not None]
+        sorted_desc = sorted(available_criteria, key=lambda c: c[1], reverse=True)
+        sorted_asc = sorted(available_criteria, key=lambda c: c[1])
+
+        # Progression chart geometry (SVG plotted across ALL completed interviews with valid scores)
+        scored_points = [p for p in progression if p["has_score"]]
+        svg_w, svg_h = 680.0, 210.0
+        pad_l, pad_r, pad_t, pad_b = 44.0, 26.0, 24.0, 36.0
+        plot_w = svg_w - pad_l - pad_r
+        plot_h = svg_h - pad_t - pad_b
+        chart_points: list[dict[str, Any]] = []
+        n_pts = len(scored_points)
+        for i, pt in enumerate(scored_points):
+            x = pad_l + (plot_w / 2.0 if n_pts == 1 else (i / (n_pts - 1)) * plot_w)
+            y = pad_t + plot_h - ((pt["score"] / 100.0) * plot_h)
+            chart_points.append({
+                **pt,
+                "x": round(x, 1),
+                "y": round(y, 1),
+            })
+
+        polyline_points = " ".join(f"{p['x']},{p['y']}" for p in chart_points)
+        area_points = ""
+        if len(chart_points) >= 2:
+            baseline_y = round(pad_t + plot_h, 1)
+            area_points = f"{chart_points[0]['x']},{baseline_y} {polyline_points} {chart_points[-1]['x']},{baseline_y}"
+
+        # Trend analysis across chronological scores
+        trend_direction = "baseline"
+        trend_delta = 0.0
+        if len(scored_points) >= 2:
+            split_at = max(1, len(scored_points) // 2)
+            early_scores = [p["score"] for p in scored_points[:split_at]]
+            recent_scores = [p["score"] for p in scored_points[split_at:]]
+            early_mean = sum(early_scores) / len(early_scores)
+            recent_mean = sum(recent_scores) / len(recent_scores)
+            trend_delta = round(recent_mean - early_mean, 1)
+            if trend_delta >= 4.0:
+                trend_direction = "improving"
+            elif trend_delta <= -4.0:
+                trend_direction = "declining"
+            else:
+                trend_direction = "consistent"
+
+        # Topic and recurring strength/weakness extraction across ALL completed answers
+        session_q_lookup: dict[tuple[int, str], dict[str, Any]] = {}
+        for sess in sessions:
+            sid = int(sess["id"])
+            for qitem in (sess.get("questions_data") or []):
+                if isinstance(qitem, dict) and qitem.get("id"):
+                    session_q_lookup[(sid, str(qitem["id"]))] = qitem
+
+        topic_scores: dict[str, list[float]] = {}
+        positive_counts: Counter[str] = Counter()
+        improvement_counts: Counter[str] = Counter()
+        suggestion_counts: Counter[str] = Counter()
+        missed_concept_counts: Counter[str] = Counter()
+
+        for ans in answers:
+            sid = int(ans["session_id"])
+            qid = str(ans.get("question_id") or "")
+            a_score = _safe_score(ans.get("overall_score"))
+
+            q_meta = session_q_lookup.get((sid, qid)) or get_question_by_id(qid)
+            if q_meta and a_score is not None:
+                kws = [str(k).strip() for k in (q_meta.get("topic_keywords") or []) if str(k).strip()]
+                if kws:
+                    topic_scores.setdefault(kws[0], []).append(a_score)
+
+            for item in (ans.get("positive_points") or []):
+                line = _short_feedback_line(item)
+                if line:
+                    positive_counts[line] += 1
+
+            for item in (ans.get("improvements") or []):
+                line = _short_feedback_line(item)
+                if not line:
+                    continue
+                improvement_counts[line] += 1
+                lower_l = line.lower()
+                if lower_l.startswith(("cover ", "briefly explain ")):
+                    missed_concept_counts[line.rstrip(".")] += 1
+
+            sugg = _short_feedback_line(ans.get("suggestion") or "")
+            if sugg:
+                suggestion_counts[sugg] += 1
+
+        # Strongest Areas
+        strongest_areas: list[str] = []
+        for label, val, desc in sorted_desc:
+            if val >= 70.0 or len(strongest_areas) == 0:
+                strongest_areas.append(f"{label} ({val}% average) — {desc}.")
+            if len(strongest_areas) >= 2:
+                break
+
+        strong_topics = [
+            (topic, round(sum(vals) / len(vals), 1))
+            for topic, vals in topic_scores.items()
+            if (sum(vals) / len(vals)) >= 72.0
+        ]
+        strong_topics.sort(key=lambda x: x[1], reverse=True)
+        if strong_topics:
+            top_names = ", ".join(t for t, _ in strong_topics[:3])
+            strongest_areas.append(f"Strong technical grasp in topics such as {top_names}.")
+        elif positive_counts:
+            top_pos = positive_counts.most_common(1)[0][0]
+            strongest_areas.append(top_pos)
+
+        strong_roles = [
+            (role, round(sum(vals) / len(vals), 1))
+            for role, vals in role_scores.items()
+            if (sum(vals) / len(vals)) >= 72.0
+        ]
+        if strong_roles and len(strongest_areas) < 3:
+            best_role, best_role_avg = max(strong_roles, key=lambda x: x[1])
+            strongest_areas.append(f"Consistent results in {best_role} ({best_role_avg}% average).")
+
+        # Areas for Improvement
+        improvement_areas: list[str] = []
+        if sorted_asc:
+            weak_label, weak_val, weak_desc = sorted_asc[0]
+            if weak_val < 75.0:
+                improvement_areas.append(f"{weak_label} ({weak_val}% average) — focus on {weak_desc}.")
+            if len(sorted_asc) >= 2 and sorted_asc[1][1] < 65.0:
+                w2_label, w2_val, w2_desc = sorted_asc[1]
+                improvement_areas.append(f"{w2_label} ({w2_val}% average) — work on {w2_desc}.")
+
+        if missed_concept_counts:
+            top_missed = "; ".join(c for c, _ in missed_concept_counts.most_common(2))
+            improvement_areas.append(f"Frequently missed concepts across sessions: {top_missed}.")
+        elif improvement_counts:
+            for line, _ in improvement_counts.most_common(2):
+                if line not in improvement_areas:
+                    improvement_areas.append(line)
+
+        weak_topics = [
+            (topic, round(sum(vals) / len(vals), 1))
+            for topic, vals in topic_scores.items()
+            if (sum(vals) / len(vals)) < 60.0
+        ]
+        weak_topics.sort(key=lambda x: x[1])
+        if weak_topics and len(improvement_areas) < 3:
+            practice_topics = ", ".join(t for t, _ in weak_topics[:3])
+            improvement_areas.append(f"Practice core fundamentals in: {practice_topics}.")
+
+        if not improvement_areas and suggestion_counts:
+            improvement_areas.append(suggestion_counts.most_common(1)[0][0])
+
+        # Build concise 3-5 sentence personalized summary in simple English
+        summary_sentences: list[str] = []
+        if overall_avg is not None:
+            summary_sentences.append(
+                f"Across all {total_completed} completed mock interview{'s' if total_completed != 1 else ''}, "
+                f"your overall average score is {overall_avg}% (ranging from {lowest_score}% to {highest_score}%)."
+            )
+        else:
+            summary_sentences.append(
+                f"You have completed {total_completed} mock interview{'s' if total_completed != 1 else ''}, "
+                "though numeric score records are missing on those sessions."
+            )
+
+        if sorted_desc:
+            summary_sentences.append(
+                f"Your strongest area is {sorted_desc[0][0]} at {sorted_desc[0][1]}%"
+                + (f", with solid understanding in {strong_topics[0][0]}." if strong_topics else ".")
+            )
+
+        if sorted_asc:
+            weak_name, weak_score, _ = sorted_asc[0]
+            if len(sorted_desc) > 1 and weak_name != sorted_desc[0][0]:
+                summary_sentences.append(
+                    f"Your main area needing attention is {weak_name} ({weak_score}% average)"
+                    + (f", particularly around: {missed_concept_counts.most_common(1)[0][0]}." if missed_concept_counts else ".")
+                )
+            elif weak_score < 70.0:
+                summary_sentences.append(f"Focus on improving {weak_name}, currently averaging {weak_score}%.")
+
+        if trend_direction == "improving":
+            summary_sentences.append(
+                f"Your scores show steady improvement, rising by +{trend_delta}% in your recent interviews compared to earlier ones."
+            )
+        elif trend_direction == "declining":
+            summary_sentences.append(
+                f"Your recent interview scores dipped by {trend_delta}% compared to earlier attempts, so reviewing core topics before your next session will help."
+            )
+        elif trend_direction == "consistent":
+            summary_sentences.append(
+                f"Your performance has remained consistent across all {total_completed} completed sessions."
+            )
+        else:
+            summary_sentences.append(
+                "Complete more mock interviews over time to track score progression across sessions."
+            )
+
+        # 2-3 short practical next-step suggestions
+        practical_tips: list[str] = []
+        for cand, _ in suggestion_counts.most_common(4):
+            clean_tip = cand.rstrip(".")
+            if clean_tip and clean_tip.lower() not in {t.lower() for t in practical_tips}:
+                practical_tips.append(clean_tip)
+            if len(practical_tips) >= 2:
+                break
+        if sorted_asc and len(practical_tips) < 3:
+            weak_name = sorted_asc[0][0]
+            if weak_name == "Answer Structure" and "organize answers into definition, reason, and example" not in " ".join(practical_tips).lower():
+                practical_tips.append("organize each answer into a definition, key reason, and real-world example")
+            elif weak_name == "Concept Coverage":
+                practical_tips.append("cover all core parts of the question before finishing")
+            elif weak_name == "Communication Clarity":
+                practical_tips.append("speak in short sentences and pause instead of using filler words")
+            elif weak_name == "Relevance":
+                practical_tips.append("answer the main question directly in your opening sentence")
+        if practical_tips:
+            joined_tips = "; ".join(t[0].lower() + t[1:] if len(t) > 1 else t.lower() for t in practical_tips[:3])
+            summary_sentences.append(f"To improve further, {joined_tips}.")
+
+        return {
+            "has_completed": True,
+            "total_completed": total_completed,
+            "overall_avg_score": overall_avg,
+            "highest_score": highest_score,
+            "lowest_score": lowest_score,
+            "avg_relevance": avg_rel,
+            "avg_coverage": avg_cov,
+            "avg_structure": avg_str,
+            "avg_clarity": avg_cla,
+            "progression": progression,
+            "chart_points": chart_points,
+            "polyline_points": polyline_points,
+            "area_points": area_points,
+            "trend_direction": trend_direction,
+            "trend_delta": trend_delta,
+            "strongest_areas": strongest_areas[:3],
+            "improvement_areas": improvement_areas[:3],
+            "summary_sentences": summary_sentences[:5],
+            "summary_text": " ".join(summary_sentences[:5]),
+            "has_missing_scores": any(not p["has_score"] for p in progression),
+        }
+
     @app.route("/result", methods=["GET"])
     @login_required
     def show_result():
@@ -807,9 +1174,10 @@ def create_app() -> Flask:
         if not interview or interview.get("status") != "completed":
             interview = database.get_latest_session_for_user(user_id, completed_only=True)
 
+        overall_review = _build_overall_interview_review(user_id)
         if not interview:
             stats = database.get_user_dashboard_stats(user_id)
-            return render_template("result.html", interview=None, stats=stats)
+            return render_template("result.html", interview=None, stats=stats, overall_review=overall_review)
 
         return redirect(url_for("show_result_by_id", session_id=interview["id"]))
 
@@ -827,15 +1195,7 @@ def create_app() -> Flask:
             return redirect(url_for("get_question", session_id=session_id))
 
         stats = database.get_user_dashboard_stats(user_id)
-
-        def _short_feedback_line(raw: str) -> str:
-            text = re.split(r"\s+Tip:\s*", str(raw or "").strip(), maxsplit=1)[0].strip()
-            if not text:
-                return ""
-            first = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0].strip()
-            if first and first[-1] not in ".!?":
-                first += "."
-            return first
+        overall_review = _build_overall_interview_review(user_id)
 
         strengths_pool: list[str] = []
         weaknesses_pool: list[str] = []
@@ -923,6 +1283,7 @@ def create_app() -> Flask:
             suggestions=suggestions_pool[:2],
             performance_label=performance_label,
             performance_summary=performance_summary,
+            overall_review=overall_review,
         )
 
     @app.route("/history", methods=["GET"])
